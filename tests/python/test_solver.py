@@ -7,7 +7,7 @@ from litepgo.energy import FixedPatternResponse
 from litepgo.dof import DofReduction
 from litepgo.energy import AffineMappedEnergy, QuadraticEnergy, WeightedSumEnergy
 from litepgo.linalg.sparse_solver import AutoIndefiniteSparseSolver, EigenLDLT
-from litepgo.solver import NewtonOptions, NewtonStatus, newton_solve
+from litepgo.solver import ArmijoLineSearch, LineSearchPolicy, MonotoneLineSearch, NewtonOptions, NewtonStatus, newton_solve
 
 
 class TestResponse(FixedPatternResponse):
@@ -77,6 +77,33 @@ def test_callback_steps_outlive_the_solve():
     assert [step.iteration for step in steps] == [0, 1]
     assert steps[0].step == 1.0 and steps[0].line_search_evaluations == 1
     assert steps[-1].gradient_norm <= 1e-12
+
+
+@pytest.mark.parametrize(('policy', 'alpha'), [(None, 1.), (MonotoneLineSearch(), 1.), (ArmijoLineSearch(.75), .5)])
+def test_line_search_policy_controls_sufficient_decrease(policy, alpha):
+    options = NewtonOptions(max_iterations=1, project_hessian=False, line_search=policy)
+    assert options.line_search is policy
+    steps = []
+    result = newton_solve(QuadraticEnergy(sp.eye(1, format='csc')), free(1), np.ones(1), options,
+                          on_iteration=steps.append, convergence=AbsoluteConvergence(1e-12))
+    assert steps[0].feasible_step == 1.
+    assert steps[0].step == alpha
+    assert steps[0].line_search_evaluations == (1 if alpha == 1. else 2)
+    np.testing.assert_allclose(result.x, [1. - alpha], atol=1e-12)
+
+
+def test_newton_options_owns_line_search_policy():
+    options = NewtonOptions(line_search=ArmijoLineSearch())
+    assert isinstance(options.line_search, LineSearchPolicy)
+    assert options.line_search.c1 == 1e-4
+    options.line_search = None
+    assert options.line_search is None
+
+
+@pytest.mark.parametrize('c1', [0., 1., np.nan, np.inf])
+def test_armijo_rejects_invalid_coefficient(c1):
+    with pytest.raises(ValueError, match='c1 must lie'):
+        ArmijoLineSearch(c1)
 
 
 def test_callback_exceptions_propagate():

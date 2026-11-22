@@ -1,4 +1,6 @@
 #include "litepgo/solver/newton.hpp"
+#include "litepgo/solver/line_search/armijo_line_search.hpp"
+#include "litepgo/solver/line_search/monotone_line_search.hpp"
 #include "bindings.hpp"
 #include "convergence.hpp"
 #include "litepgo/dof/dof_reduction.hpp"
@@ -8,6 +10,7 @@
 #include <nanobind/eigen/dense.h>
 #include <nanobind/stl/function.h>
 #include <nanobind/stl/optional.h>
+#include <nanobind/stl/shared_ptr.h>
 
 #include <functional>
 #include <limits>
@@ -49,30 +52,40 @@ void bind_newton(nb::module_& m) {
         .def_ro("backward_error_tolerance", &CombinedConvergence::backward_error_tolerance)
         .def("__call__", &CombinedConvergence::operator());
 
+    nb::class_<LineSearchPolicy>(m, "LineSearchPolicy");
+    nb::class_<MonotoneLineSearch, LineSearchPolicy>(m, "MonotoneLineSearch")
+        .def(nb::init<>());
+    nb::class_<ArmijoLineSearch, LineSearchPolicy>(m, "ArmijoLineSearch")
+        .def(nb::init<double>(), "c1"_a = 1e-4)
+        .def_prop_ro("c1", &ArmijoLineSearch::c1);
+
     nb::class_<NewtonOptions>(m, "NewtonOptions")
         .def(
             "__init__",
             [](NewtonOptions* self, int max_iterations, bool project_hessian, int max_line_search_steps,
                double line_search_shrink, double max_coordinate_step, bool detect_precision_stagnation,
-               double precision_coordinate_scale) {
+               double precision_coordinate_scale, std::shared_ptr<LineSearchPolicy> line_search) {
                 new (self) NewtonOptions{max_iterations,
                                          project_hessian,
                                          max_line_search_steps,
                                          line_search_shrink,
                                          max_coordinate_step,
                                          detect_precision_stagnation,
-                                         precision_coordinate_scale};
+                                         precision_coordinate_scale,
+                                         std::move(line_search)};
             },
             "max_iterations"_a = 50, "project_hessian"_a = true, "max_line_search_steps"_a = 30,
             "line_search_shrink"_a = 0.5, "max_coordinate_step"_a = std::numeric_limits<double>::infinity(),
-            "detect_precision_stagnation"_a = false, "precision_coordinate_scale"_a = 1.0)
+            "detect_precision_stagnation"_a = false, "precision_coordinate_scale"_a = 1.0,
+            "line_search"_a.none() = nb::none())
         .def_rw("max_iterations", &NewtonOptions::max_iterations)
         .def_rw("project_hessian", &NewtonOptions::project_hessian)
         .def_rw("max_line_search_steps", &NewtonOptions::max_line_search_steps)
         .def_rw("line_search_shrink", &NewtonOptions::line_search_shrink)
         .def_rw("max_coordinate_step", &NewtonOptions::max_coordinate_step)
         .def_rw("detect_precision_stagnation", &NewtonOptions::detect_precision_stagnation)
-        .def_rw("precision_coordinate_scale", &NewtonOptions::precision_coordinate_scale);
+        .def_rw("precision_coordinate_scale", &NewtonOptions::precision_coordinate_scale)
+        .def_rw("line_search", &NewtonOptions::line_search, nb::for_setter(nb::arg().none()));
 
     nb::class_<NewtonStep>(m, "NewtonStep")
         .def_ro("iteration", &NewtonStep::iteration)

@@ -32,6 +32,9 @@ from litepgo._core import solver as _native
 ConvergenceState = _native.ConvergenceState
 AbsoluteConvergence = _native.AbsoluteConvergence
 CombinedConvergence = _native.CombinedConvergence
+LineSearchPolicy = _native.LineSearchPolicy
+MonotoneLineSearch = _native.MonotoneLineSearch
+ArmijoLineSearch = _native.ArmijoLineSearch
 NewtonOptions = _native.NewtonOptions
 NewtonStatus = _native.NewtonStatus
 NewtonStep = _native.NewtonStep
@@ -39,6 +42,7 @@ NewtonResult = _native.NewtonResult
 newton_solve = _native.newton_solve
 
 __all__ = ["ConvergenceState", "AbsoluteConvergence", "CombinedConvergence", "NewtonOptions", "NewtonStatus", "NewtonStep", "NewtonResult", "newton_solve"]
+__all__ += ["LineSearchPolicy", "MonotoneLineSearch", "ArmijoLineSearch"]
 
 GaussNewtonOptions = _native.GaussNewtonOptions
 GaussNewtonStatus = _native.GaussNewtonStatus

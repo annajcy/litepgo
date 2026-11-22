@@ -99,6 +99,20 @@ class BrokenHessianEnergy final : public litepgo::energy::FixedPatternEnergy {
 
 } // namespace
 
+TEST(Newton, RejectsPolicyResultOutsideFeasibleBound) {
+    class InvalidPolicy final : public LineSearchPolicy {
+      public:
+        LineSearchResult search(const LineSearchContext& context) const override {
+            // Return a valid evaluation with a step length that exceeds the cap.
+            return {2.0 * context.max_alpha, context.energy.evaluate(context.x), 1};
+        }
+    };
+    litepgo::energy::QuadraticEnergy energy(spd_matrix(1), Vec::Zero(1));
+    NewtonOptions opts;
+    opts.line_search = std::make_shared<InvalidPolicy>();
+    EXPECT_THROW(solve(energy, Vec::Ones(1), {}, opts), std::logic_error);
+}
+
 TEST(Newton, SolvesAQuadraticInOneStep) {
     const SpMat A = spd_matrix(6);
     const Vec b = Vec::LinSpaced(6, -1.0, 2.0);

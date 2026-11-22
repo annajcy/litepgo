@@ -20,15 +20,20 @@ $$
 $$
 
 The coordinate limit therefore applies before the feasible-step query, including
-CCD broad-phase construction. Infinity gives $\beta=1$. The search shrinks
-$\alpha$ until the energy decreases, allowing
-floating-point comparison noise. If the energy comparison rejects a feasible
+CCD broad-phase construction. Infinity gives $\beta=1$. Both built-in policies
+backtrack from this feasible bound with the same shrink factor and trial budget.
+`MonotoneLineSearch` accepts energy decreases and allows floating-point comparison
+noise. `ArmijoLineSearch(c1=1e-4)` accepts when
+$E(x+\alpha\Delta x)-E(x)\leq c_1\alpha\nabla E(x)^T\Delta x$, with $0<c_1<1$.
+
+If the energy comparison rejects a feasible
 full step, a gradient check can still accept it when the unprojected, unshifted
 Newton direction has a small linear backward error, the scaled correction is
 at most the square root of machine epsilon, and the predicted decrease is
 within the energy comparison tolerance. It requires a smaller free gradient
 infinity norm and a negative Simpson estimate of the energy change from the
-start, midpoint and end directional derivatives. The iteration callback
+start, midpoint and end directional derivatives. The estimated change must
+also satisfy the chosen policy's decrease condition. The iteration callback
 reports this acceptance as `used_gradient_fallback`.
 
 Domain errors from an evaluation propagate
@@ -42,7 +47,7 @@ minimum separation even for a zero direction.
 
 ```python
 from litepgo import solver
-options = solver.NewtonOptions(max_iterations=100)
+options = solver.NewtonOptions(max_iterations=100, line_search=solver.ArmijoLineSearch())
 result = solver.newton_solve(potential, fixed, initial, options,
                              convergence=solver.AbsoluteConvergence(1e-8))
 ```
@@ -54,12 +59,20 @@ fifth `solver=` argument; C++ requires a `SparseSolver&`. An optional iteration
 callback receives energy, free-gradient norm, pattern changes, shifts, feasibility
 bound, accepted step, and line-search count. Terminal callbacks have step zero.
 
+C++ policies implement `LineSearchPolicy::search(const LineSearchContext&)`.
+The context borrows the energy, current evaluation, position and direction for
+one search. Evaluate trials at `x + alpha*d` within `0 < alpha <= max_alpha`.
+Return the accepted step and its evaluation so Newton can reuse it, or return
+an empty evaluation and zero step to report failure. In Python, pass one of
+the two built-in policies to `NewtonOptions`.
+
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `max_iterations` | 50 | Maximum accepted iterations |
 | `project_hessian` | `True` | Use the PSD approximation; `False` selects exact Hessian |
 | `max_line_search_steps` | 30 | Trial-energy budget per direction |
 | `line_search_shrink` | 0.5 | Multiplicative step reduction |
+| `line_search` | `None` | Use Monotone by default, or supply a line-search policy object |
 | `max_coordinate_step` | `inf` | Positive upper bound on each solver coordinate's absolute change per accepted iteration |
 | `detect_precision_stagnation` | `False` | Enable the conservative diagnostic below; only exact, unshifted directions qualify |
 | `precision_coordinate_scale` | `1.0` | Finite positive characteristic scale in solver coordinates; choose for the problem's units |

@@ -55,10 +55,16 @@ def test_opt_in_preserves_old_outcome():
     assert r.status==solver.NewtonStatus.StepTooSmall
 
 
-@pytest.mark.parametrize('bound', [1., .5])
-def test_gradient_fallback_for_noisy_energy_requires_full_feasibility(bound):
-    result, steps = run(Scalar('noisy_energy', bound=bound))
-    if bound == 1.:
+@pytest.mark.parametrize(('bound', 'policy', 'accepts'), [
+    (1., None, True),
+    (.5, None, False),
+    (1., solver.ArmijoLineSearch(), True),
+    (1., solver.ArmijoLineSearch(.75), False),
+    (.5, solver.ArmijoLineSearch(), False),
+])
+def test_gradient_fallback_respects_feasibility_and_sufficient_decrease(bound, policy, accepts):
+    result, steps = run(Scalar('noisy_energy', bound=bound), line_search=policy)
+    if accepts:
         assert result.status == solver.NewtonStatus.Converged
         assert result.iterations == 1
         assert steps[0].step == 1. and steps[0].used_gradient_fallback

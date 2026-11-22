@@ -1,5 +1,7 @@
 add_library(litepgo_solver STATIC
     gauss_newton.cpp
+    line_search/armijo_line_search.cpp
+    line_search/monotone_line_search.cpp
     newton.cpp
     static_equilibrium_response.cpp
 )

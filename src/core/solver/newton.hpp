@@ -4,9 +4,11 @@
 #include "litepgo/dof/dof_reduction.hpp"
 #include "litepgo/energy/scalar/energy.hpp"
 #include "litepgo/linalg/sparse_solver/sparse_solver.hpp"
+#include "litepgo/solver/line_search/line_search_policy.hpp"
 
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 
 namespace litepgo::solver {
@@ -59,6 +61,8 @@ struct NewtonOptions {
     bool detect_precision_stagnation = false;
     // Positive characteristic scale in solver coordinates (including near-zero DOFs).
     double precision_coordinate_scale = 1.0;
+    // Null selects MonotoneLineSearch.
+    std::shared_ptr<LineSearchPolicy> line_search;
 };
 
 enum class NewtonStatus {
@@ -110,8 +114,8 @@ struct NewtonResult {
 // including when all DOFs are fixed. Check convergence after value and gradient;
 // if rejected, assemble the Hessian, solve for a descent direction (shifting when
 // needed), and check convergence again with direction diagnostics. Then search
-// along it: cap coordinate movement before querying max_feasible_step, then shrink
-// until the energy decreases or stays within floating-point noise of it. Evaluation exceptions propagate immediately;
+// along it: cap coordinate movement before querying max_feasible_step, then
+// apply the line-search policy within that bound. Evaluation exceptions propagate immediately;
 // a std::domain_error trial point aborts the solve without retrying.
 //
 // Outcomes are statuses. Any infeasible state throws std::domain_error; a broken energy
