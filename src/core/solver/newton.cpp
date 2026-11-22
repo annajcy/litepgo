@@ -58,6 +58,9 @@ void check_arguments(const energy::Energy& energy, const dof::DofReduction& fixe
     if (!(options.precision_coordinate_scale > 0.0) || !std::isfinite(options.precision_coordinate_scale)) {
         throw std::invalid_argument("newton_solve: precision_coordinate_scale must be finite and positive");
     }
+    if (!std::isfinite(options.gradient_fallback_direction_limit) || options.gradient_fallback_direction_limit < 0.0) {
+        throw std::invalid_argument("newton_solve: gradient_fallback_direction_limit must be finite and nonnegative");
+    }
     if (!(options.max_coordinate_step > 0.0)) {
         throw std::invalid_argument("newton_solve: max_coordinate_step must be positive or infinity");
     }
@@ -221,7 +224,7 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
         if (unmodified_direction && (options.detect_precision_stagnation || reliable_direction)) {
             step.scaled_direction_norm =
                 (direction.array().abs() / x.array().abs().max(options.precision_coordinate_scale)).maxCoeff();
-            allow_gradient_fallback = reliable_direction && step.scaled_direction_norm <= std::sqrt(eps) &&
+            allow_gradient_fallback = reliable_direction && step.scaled_direction_norm <= options.gradient_fallback_direction_limit &&
                                       initial_slope < 0.0 && -0.5 * initial_slope <= detail::energy_resolution(step.energy);
         }
         const bool reliable_tiny_direction = options.detect_precision_stagnation && reliable_direction &&

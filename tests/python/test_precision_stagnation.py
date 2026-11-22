@@ -140,3 +140,14 @@ def test_real_ipc_ccd_restriction_is_not_precision(budget):
     assert 0 < steps[0].feasible_step < 1
     assert result.status == (solver.NewtonStatus.MaxIterations if budget == 1 else solver.NewtonStatus.Converged)
     assert result.x[11] > 0
+
+
+def test_configurable_gradient_fallback_direction_limit():
+    assert solver.NewtonOptions().gradient_fallback_direction_limit == np.sqrt(EPS)
+    for limit, expected in [(1e-9, False), (1e-8, True)]:
+        _, steps = run(Scalar('noisy_energy'), line_search=solver.ArmijoLineSearch(),
+                       gradient_fallback_direction_limit=limit)
+        assert steps[0].used_gradient_fallback == expected
+    for invalid in (-1., np.nan, np.inf):
+        with pytest.raises(ValueError, match='gradient_fallback_direction_limit'):
+            run(Scalar(), gradient_fallback_direction_limit=invalid)

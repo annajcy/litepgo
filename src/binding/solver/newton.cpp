@@ -64,7 +64,8 @@ void bind_newton(nb::module_& m) {
             "__init__",
             [](NewtonOptions* self, int max_iterations, bool project_hessian, int max_line_search_steps,
                double line_search_shrink, double max_coordinate_step, bool detect_precision_stagnation,
-               double precision_coordinate_scale, std::shared_ptr<LineSearchPolicy> line_search) {
+               double precision_coordinate_scale, std::shared_ptr<LineSearchPolicy> line_search,
+               double gradient_fallback_direction_limit) {
                 new (self) NewtonOptions{max_iterations,
                                          project_hessian,
                                          max_line_search_steps,
@@ -72,18 +73,21 @@ void bind_newton(nb::module_& m) {
                                          max_coordinate_step,
                                          detect_precision_stagnation,
                                          precision_coordinate_scale,
-                                         std::move(line_search)};
+                                         std::move(line_search),
+                                         gradient_fallback_direction_limit};
             },
             "max_iterations"_a = 50, "project_hessian"_a = true, "max_line_search_steps"_a = 30,
             "line_search_shrink"_a = 0.5, "max_coordinate_step"_a = std::numeric_limits<double>::infinity(),
             "detect_precision_stagnation"_a = false, "precision_coordinate_scale"_a = 1.0,
-            "line_search"_a.none() = nb::none())
+            "line_search"_a.none() = nb::none(),
+            "gradient_fallback_direction_limit"_a = NewtonOptions{}.gradient_fallback_direction_limit)
         .def_rw("max_iterations", &NewtonOptions::max_iterations)
         .def_rw("project_hessian", &NewtonOptions::project_hessian)
         .def_rw("max_line_search_steps", &NewtonOptions::max_line_search_steps)
         .def_rw("line_search_shrink", &NewtonOptions::line_search_shrink)
         .def_rw("max_coordinate_step", &NewtonOptions::max_coordinate_step)
         .def_rw("detect_precision_stagnation", &NewtonOptions::detect_precision_stagnation)
+        .def_rw("gradient_fallback_direction_limit", &NewtonOptions::gradient_fallback_direction_limit)
         .def_rw("precision_coordinate_scale", &NewtonOptions::precision_coordinate_scale)
         .def_rw("line_search", &NewtonOptions::line_search, nb::for_setter(nb::arg().none()));
 

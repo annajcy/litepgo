@@ -6,6 +6,7 @@
 #include "litepgo/linalg/sparse_solver/sparse_solver.hpp"
 #include "litepgo/solver/line_search/line_search_policy.hpp"
 
+#include <cmath>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -63,6 +64,8 @@ struct NewtonOptions {
     double precision_coordinate_scale = 1.0;
     // Null selects MonotoneLineSearch.
     std::shared_ptr<LineSearchPolicy> line_search;
+    // Maximum dimensionless Newton correction for gradient-based energy comparison.
+    double gradient_fallback_direction_limit = std::sqrt(std::numeric_limits<double>::epsilon());
 };
 
 enum class NewtonStatus {
