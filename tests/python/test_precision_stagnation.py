@@ -18,6 +18,11 @@ class Scalar(energy.FixedPatternEnergy):
         elif self.mode == 'oscillation':
             # Emulate a bounded deterministic gradient rounding error atop a quadratic.
             v, g, h = 1e6 + .5e12*x[0]**2, 1e12*(x[0] + (.25*EPS if x[0]>=0 else -.25*EPS)), 1e12
+        elif self.mode == 'noisy_energy':
+            h = 5e4
+            r = x[0]-1.-5e-9
+            # The energy evaluation has a small discontinuous rounding error.
+            v, g = 2445. + .5*h*r*r + (6e-11 if x[0] > 1. else 0.), h*r
         else:
             h = -1e12 if self.mode == 'indefinite' else 1e12
             r = (x[0]-1.)-(0.4*EPS if self.mode in ('floor', 'indefinite') else .25)
@@ -48,6 +53,19 @@ def test_unrepresentable_full_step_is_precision_not_convergence():
 def test_opt_in_preserves_old_outcome():
     r,_=run(Scalar(),detect_precision_stagnation=False)
     assert r.status==solver.NewtonStatus.StepTooSmall
+
+
+@pytest.mark.parametrize('bound', [1., .5])
+def test_gradient_fallback_for_noisy_energy_requires_full_feasibility(bound):
+    result, steps = run(Scalar('noisy_energy', bound=bound))
+    if bound == 1.:
+        assert result.status == solver.NewtonStatus.Converged
+        assert result.iterations == 1
+        assert steps[0].step == 1. and steps[0].used_gradient_fallback
+        assert not steps[-1].used_gradient_fallback
+    else:
+        assert result.status == solver.NewtonStatus.StepTooSmall
+        assert not any(step.used_gradient_fallback for step in steps)
 
 
 def test_roundoff_oscillation_uses_multiple_full_steps():

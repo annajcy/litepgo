@@ -85,7 +85,8 @@ void bind_newton(nb::module_& m) {
         .def_ro("line_search_evaluations", &NewtonStep::line_search_evaluations)
         .def_ro("scaled_direction_norm", &NewtonStep::scaled_direction_norm)
         .def_ro("linear_backward_error", &NewtonStep::linear_backward_error)
-        .def_ro("precision_stagnation_steps", &NewtonStep::precision_stagnation_steps);
+        .def_ro("precision_stagnation_steps", &NewtonStep::precision_stagnation_steps)
+        .def_ro("used_gradient_fallback", &NewtonStep::used_gradient_fallback);
 
     nb::class_<NewtonResult>(m, "NewtonResult")
         .def_ro("status", &NewtonResult::status)

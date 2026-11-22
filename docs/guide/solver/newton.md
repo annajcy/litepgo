@@ -22,7 +22,16 @@ $$
 The coordinate limit therefore applies before the feasible-step query, including
 CCD broad-phase construction. Infinity gives $\beta=1$. The search shrinks
 $\alpha$ until the energy decreases, allowing
-floating-point comparison noise. Domain errors from an evaluation propagate
+floating-point comparison noise. If the energy comparison rejects a feasible
+full step, a gradient check can still accept it when the unprojected, unshifted
+Newton direction has a small linear backward error, the scaled correction is
+at most the square root of machine epsilon, and the predicted decrease is
+within the energy comparison tolerance. It requires a smaller free gradient
+infinity norm and a negative Simpson estimate of the energy change from the
+start, midpoint and end directional derivatives. The iteration callback
+reports this acceptance as `used_gradient_fallback`.
+
+Domain errors from an evaluation propagate
 immediately; feasible-step bounds must therefore match the energy's domain.
 
 Before any evaluation or convergence return, Newton queries
@@ -140,7 +149,7 @@ all-fixed state, Newton returns `NoDescentDirection`; it does not manufacture
 uncomputed direction diagnostics or force acceptance.
 
 Newton retains the accepted EnergyEvaluation for the next iteration. Line search
-requests trial values only. When a Hessian is needed, its structure is compared
+normally requests trial values only. When a Hessian is needed, its structure is compared
 to the previous one and symbolic analysis is reused when unchanged.
 `pattern_changed` is true on the first Hessian assembly, not on a terminal
 stage-one return that never requests a Hessian.

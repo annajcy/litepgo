@@ -116,19 +116,31 @@ class LinearSystem {
     std::optional<dof::ReducedMatrix> matrix_;
 };
 
-// Accepts a trial energy that decreases, or that stays within floating-point noise
-// of the current one: near convergence, true decreases fall below what the energy
-// resolves. The direction is known to be a descent direction.
-bool accepts(double energy, double trial_energy) {
-    const double noise = 16.0 * std::numeric_limits<double>::epsilon() * std::max(1.0, std::abs(energy));
-    return trial_energy <= energy + noise;
+double energy_resolution(double energy) {
+    return 16.0 * std::numeric_limits<double>::epsilon() * std::max(1.0, std::abs(energy));
+}
+
+bool gradient_accepts_full_step(const energy::Energy& energy, const dof::DofReduction& fixed,
+                                const Vec& x, const Vec& direction, double initial_slope,
+                                double initial_residual, energy::EnergyEvaluation& trial) {
+    const Vec gradient = fixed.reduce(energy::detail::EvaluationAccess::gradient(trial));
+    if (!gradient.allFinite() || gradient.cwiseAbs().maxCoeff() >= initial_residual)
+        return false;
+
+    const auto midpoint = energy.evaluate(x + 0.5 * direction);
+    const double midpoint_slope = energy::detail::EvaluationAccess::gradient(*midpoint).dot(direction);
+    const double final_slope = energy::detail::EvaluationAccess::gradient(trial).dot(direction);
+    // Simpson quadrature avoids subtracting two nearly identical total energies.
+    const double change = (initial_slope + 4.0 * midpoint_slope + final_slope) / 6.0;
+    return std::isfinite(change) && change < 0.0;
 }
 
 // Line search along a descent direction: starts at max_feasible_step and shrinks
 // until the finite trial energy is accepted. Evaluation exceptions propagate;
 // a step that no longer moves x ends the search. Leaves the
 // accepted point in trial and returns its step length, or nullopt.
-std::optional<double> line_search(const energy::Energy& energy, const Vec& x, const Vec& direction,
+std::optional<double> line_search(const energy::Energy& energy, const dof::DofReduction& fixed,
+                                  const Vec& x, const Vec& direction, std::optional<double> fallback_slope,
                                   const NewtonOptions& options, Vec& trial, NewtonStep& step,
                                   const std::shared_ptr<energy::EnergyEvaluation>& current,
                                   std::shared_ptr<energy::EnergyEvaluation>& accepted) {
@@ -142,7 +154,14 @@ std::optional<double> line_search(const energy::Energy& energy, const Vec& x, co
         }
         ++step.line_search_evaluations;
         auto evaluation = energy.evaluate(trial);
-        if (accepts(step.energy, evaluation->value())) {
+        const double trial_energy = evaluation->value();
+        if (trial_energy <= step.energy + energy_resolution(step.energy)) {
+            accepted = std::move(evaluation);
+            return alpha;
+        }
+        if (j == 0 && alpha == 1.0 && fallback_slope && std::isfinite(trial_energy) &&
+            gradient_accepts_full_step(energy, fixed, x, direction, *fallback_slope, step.gradient_norm, *evaluation)) {
+            step.used_gradient_fallback = true;
             accepted = std::move(evaluation);
             return alpha;
         }
@@ -244,17 +263,25 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
                 *converged_evaluation = evaluation;
             return finish(NewtonStatus::Converged, step);
         }
-        bool reliable_tiny_direction = false;
-        if (options.detect_precision_stagnation && !options.project_hessian && *shifts == 0) {
+        const double eps = std::numeric_limits<double>::epsilon();
+        const bool unmodified_direction = !options.project_hessian && *shifts == 0;
+        const bool reliable_direction = unmodified_direction && step.linear_backward_error <= 1e-12;
+        std::optional<double> fallback_slope;
+        if (unmodified_direction && (options.detect_precision_stagnation || reliable_direction)) {
             step.scaled_direction_norm =
                 (direction.array().abs() / x.array().abs().max(options.precision_coordinate_scale)).maxCoeff();
-            reliable_tiny_direction = step.scaled_direction_norm <= 128 * std::numeric_limits<double>::epsilon() &&
-                                      step.linear_backward_error <= 1e-12;
+            if (reliable_direction && step.scaled_direction_norm <= std::sqrt(eps)) {
+                const double slope = gradient_free.dot(direction_free);
+                if (slope < 0.0 && -0.5 * slope <= energy_resolution(step.energy))
+                    fallback_slope = slope;
+            }
         }
+        const bool reliable_tiny_direction = options.detect_precision_stagnation && reliable_direction &&
+                                             step.scaled_direction_norm <= 128 * eps;
 
         std::shared_ptr<energy::EnergyEvaluation> accepted;
         const std::optional<double> alpha =
-            line_search(energy, x, direction, options, trial, step, evaluation, accepted);
+            line_search(energy, fixed, x, direction, fallback_slope, options, trial, step, evaluation, accepted);
         if (!alpha) {
             // A full feasible correction cannot move any coordinate; shrinking must not trigger this case.
             if (reliable_tiny_direction && step.feasible_step == 1.0 && Vec(x + direction) == x) {
@@ -263,7 +290,7 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
             }
             return finish(NewtonStatus::StepTooSmall, step);
         }
-        const double energy_noise = 16 * std::numeric_limits<double>::epsilon() * std::max(1.0, std::abs(step.energy));
+        const double energy_noise = energy_resolution(step.energy);
         if (reliable_tiny_direction && *alpha == 1.0 && std::abs(step.energy - previous_energy) <= energy_noise) {
             // Any new best residual restarts the window; steadily improving tiny steps must continue.
             if (step.gradient_norm < best_tiny_residual) {

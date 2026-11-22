@@ -88,6 +88,7 @@ struct NewtonStep {
     double scaled_direction_norm = std::numeric_limits<double>::quiet_NaN();
     double linear_backward_error = std::numeric_limits<double>::quiet_NaN();
     int precision_stagnation_steps = 0;
+    bool used_gradient_fallback = false;
 };
 
 struct NewtonResult {
