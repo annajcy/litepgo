@@ -1,6 +1,7 @@
 #include "../testing/element_formula_energy.hpp"
 #include "litepgo/fem/response/interpolated_response.hpp"
 #include "litepgo/solver/newton.hpp"
+#include "litepgo/solver/line_search/monotone_line_search.hpp"
 
 #include "litepgo/dof/constant_dof_map.hpp"
 #include "litepgo/energy/response/affine_response.hpp"
@@ -334,11 +335,7 @@ TEST(Newton, ChecksItsArguments) {
     EXPECT_THROW(litepgo::solver::newton_solve(energy, dof::DofReduction(4, {}), Vec::Zero(3), options(), solver,
                                                litepgo::solver::AbsoluteConvergence(1e-10)),
                  std::invalid_argument);
-    NewtonOptions bad_shrink = options();
-    bad_shrink.line_search_shrink = 1.0;
-    EXPECT_THROW(litepgo::solver::newton_solve(energy, dof::DofReduction(3, {}), Vec::Zero(3), bad_shrink, solver,
-                                               litepgo::solver::AbsoluteConvergence(1e-10)),
-                 std::invalid_argument);
+    EXPECT_THROW(MonotoneLineSearch(30, 1.0), std::invalid_argument);
 }
 
 } // namespace litepgo::solver::test

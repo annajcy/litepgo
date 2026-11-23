@@ -53,8 +53,6 @@ class CombinedConvergence {
 struct NewtonOptions {
     int max_iterations = 50;
     bool project_hessian = true;
-    int max_line_search_steps = 30;
-    double line_search_shrink = 0.5;
     // Bounds max_i |x_next[i] - x[i]| per accepted iteration in solver coordinates.
     // Scales the whole direction before CCD; infinity disables the bound.
     double max_coordinate_step = std::numeric_limits<double>::infinity();
@@ -64,15 +62,13 @@ struct NewtonOptions {
     double precision_coordinate_scale = 1.0;
     // Null selects MonotoneLineSearch.
     std::shared_ptr<LineSearchPolicy> line_search;
-    // Maximum dimensionless Newton correction for gradient-based energy comparison.
-    double gradient_fallback_direction_limit = std::sqrt(std::numeric_limits<double>::epsilon());
 };
 
 enum class NewtonStatus {
     // The caller-provided convergence check accepted the current state.
     Converged,
     MaxIterations,
-    // The line search found no acceptable point within max_line_search_steps.
+    // The line search found no acceptable point within its trial budget.
     StepTooSmall,
     // Even with the largest diagonal shift, the system would not factor or its
     // solution was not a descent direction.
@@ -92,6 +88,9 @@ struct NewtonStep {
     double feasible_step = 0.0; // combined coordinate and feasibility bound on the original direction
     double step = 0.0;          // the accepted step length; 0 when none was
     int line_search_evaluations = 0;
+    std::vector<LineSearchTrial> line_search_trials;
+    bool fallback_eligible = false;
+    double initial_slope = std::numeric_limits<double>::quiet_NaN();
     double scaled_direction_norm = std::numeric_limits<double>::quiet_NaN();
     double linear_backward_error = std::numeric_limits<double>::quiet_NaN();
     int precision_stagnation_steps = 0;

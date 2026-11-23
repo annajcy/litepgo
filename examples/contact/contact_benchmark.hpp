@@ -4,6 +4,7 @@
 
 #include "litepgo/common/build_info.hpp"
 #include "litepgo/contact/ipctk_contact_energy.hpp"
+#include "litepgo/solver/line_search/monotone_line_search.hpp"
 #include <chrono>
 #include <fstream>
 #include <iomanip>
@@ -49,10 +50,12 @@ inline int run_contact_benchmark(const litepgo::mesh::TriangleMesh& surface,
     contact::IPCTKContactOptions toolkit_options;
     toolkit_options.dhat = dhat;
     meta << "comparison=" << "native_vs_ipctk" << "\n";
+    const solver::MonotoneLineSearch default_search;
+    const solver::LineSearchPolicy& search = options.line_search ? *options.line_search : default_search;
     meta << "min_distance=" << native_options.min_distance << "\nccd_tolerance=" << native_options.ccd_tolerance
          << "\nccd_max_iterations=" << native_options.ccd_max_iterations
-         << "\nhessian=Projected\nline_search_shrink=" << options.line_search_shrink
-         << "\nmax_line_search_steps=" << options.max_line_search_steps << '\n';
+         << "\nhessian=Projected\nline_search_shrink=" << search.shrink_factor()
+         << "\nmax_line_search_steps=" << search.max_trials() << '\n';
     auto runs = file("runs.csv");
     runs << "round,backend,seconds,status,iterations,potential,elastic,pulling,contact,free_residual,active_pairs,min_"
             "distance,repeat_max_abs\n";

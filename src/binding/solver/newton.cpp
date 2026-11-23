@@ -10,6 +10,7 @@
 #include <nanobind/eigen/dense.h>
 #include <nanobind/stl/function.h>
 #include <nanobind/stl/optional.h>
+#include <nanobind/stl/vector.h>
 #include <nanobind/stl/shared_ptr.h>
 
 #include <functional>
@@ -52,44 +53,50 @@ void bind_newton(nb::module_& m) {
         .def_ro("backward_error_tolerance", &CombinedConvergence::backward_error_tolerance)
         .def("__call__", &CombinedConvergence::operator());
 
-    nb::class_<LineSearchPolicy>(m, "LineSearchPolicy");
+    nb::class_<LineSearchPolicy>(m, "LineSearchPolicy")
+        .def_prop_ro("max_trials", &LineSearchPolicy::max_trials)
+        .def_prop_ro("shrink_factor", &LineSearchPolicy::shrink_factor);
     nb::class_<MonotoneLineSearch, LineSearchPolicy>(m, "MonotoneLineSearch")
-        .def(nb::init<>());
+        .def(nb::init<int, double, double>(), "max_trials"_a = 30, "shrink_factor"_a = 0.5,
+             "gradient_fallback_direction_limit"_a = MonotoneLineSearch{}.gradient_fallback_direction_limit())
+        .def_prop_ro("gradient_fallback_direction_limit", &MonotoneLineSearch::gradient_fallback_direction_limit);
     nb::class_<ArmijoLineSearch, LineSearchPolicy>(m, "ArmijoLineSearch")
-        .def(nb::init<double>(), "c1"_a = 1e-4)
-        .def_prop_ro("c1", &ArmijoLineSearch::c1);
+        .def(nb::init<double, int, int, double>(), "c1"_a = 1e-4, "energy_noise_ulps"_a = 8,
+             "max_trials"_a = 30, "shrink_factor"_a = 0.5)
+        .def_prop_ro("c1", &ArmijoLineSearch::c1)
+        .def_prop_ro("energy_noise_ulps", &ArmijoLineSearch::energy_noise_ulps)
+        .def("energy_noise", &ArmijoLineSearch::energy_noise, "current_energy"_a);
 
     nb::class_<NewtonOptions>(m, "NewtonOptions")
         .def(
             "__init__",
-            [](NewtonOptions* self, int max_iterations, bool project_hessian, int max_line_search_steps,
-               double line_search_shrink, double max_coordinate_step, bool detect_precision_stagnation,
-               double precision_coordinate_scale, std::shared_ptr<LineSearchPolicy> line_search,
-               double gradient_fallback_direction_limit) {
+            [](NewtonOptions* self, int max_iterations, bool project_hessian, double max_coordinate_step,
+               bool detect_precision_stagnation, double precision_coordinate_scale,
+               std::shared_ptr<LineSearchPolicy> line_search) {
                 new (self) NewtonOptions{max_iterations,
                                          project_hessian,
-                                         max_line_search_steps,
-                                         line_search_shrink,
                                          max_coordinate_step,
                                          detect_precision_stagnation,
                                          precision_coordinate_scale,
-                                         std::move(line_search),
-                                         gradient_fallback_direction_limit};
+                                         std::move(line_search)};
             },
-            "max_iterations"_a = 50, "project_hessian"_a = true, "max_line_search_steps"_a = 30,
-            "line_search_shrink"_a = 0.5, "max_coordinate_step"_a = std::numeric_limits<double>::infinity(),
+            "max_iterations"_a = 50, "project_hessian"_a = true, nb::kw_only(),
+            "max_coordinate_step"_a = std::numeric_limits<double>::infinity(),
             "detect_precision_stagnation"_a = false, "precision_coordinate_scale"_a = 1.0,
-            "line_search"_a.none() = nb::none(),
-            "gradient_fallback_direction_limit"_a = NewtonOptions{}.gradient_fallback_direction_limit)
+            "line_search"_a.none() = nb::none())
         .def_rw("max_iterations", &NewtonOptions::max_iterations)
         .def_rw("project_hessian", &NewtonOptions::project_hessian)
-        .def_rw("max_line_search_steps", &NewtonOptions::max_line_search_steps)
-        .def_rw("line_search_shrink", &NewtonOptions::line_search_shrink)
         .def_rw("max_coordinate_step", &NewtonOptions::max_coordinate_step)
         .def_rw("detect_precision_stagnation", &NewtonOptions::detect_precision_stagnation)
-        .def_rw("gradient_fallback_direction_limit", &NewtonOptions::gradient_fallback_direction_limit)
         .def_rw("precision_coordinate_scale", &NewtonOptions::precision_coordinate_scale)
         .def_rw("line_search", &NewtonOptions::line_search, nb::for_setter(nb::arg().none()));
+
+    nb::class_<LineSearchTrial>(m, "LineSearchTrial")
+        .def_ro("alpha", &LineSearchTrial::alpha)
+        .def_ro("energy_change", &LineSearchTrial::energy_change)
+        .def_ro("change_bound", &LineSearchTrial::change_bound)
+        .def_ro("simpson_change", &LineSearchTrial::simpson_change)
+        .def_prop_ro("decision", [](const LineSearchTrial& trial) { return trial.decision; });
 
     nb::class_<NewtonStep>(m, "NewtonStep")
         .def_ro("iteration", &NewtonStep::iteration)
@@ -99,6 +106,9 @@ void bind_newton(nb::module_& m) {
         .def_ro("diagonal_shifts", &NewtonStep::diagonal_shifts)
         .def_ro("feasible_step", &NewtonStep::feasible_step)
         .def_ro("step", &NewtonStep::step)
+        .def_ro("line_search_trials", &NewtonStep::line_search_trials)
+        .def_ro("fallback_eligible", &NewtonStep::fallback_eligible)
+        .def_ro("initial_slope", &NewtonStep::initial_slope)
         .def_ro("line_search_evaluations", &NewtonStep::line_search_evaluations)
         .def_ro("scaled_direction_norm", &NewtonStep::scaled_direction_norm)
         .def_ro("linear_backward_error", &NewtonStep::linear_backward_error)

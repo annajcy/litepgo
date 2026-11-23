@@ -13,8 +13,7 @@ StaticEquilibriumResponse::StaticEquilibriumResponse(int num_parameters, dof::Do
       convergence_(std::move(convergence)), make_energy_(std::move(make_energy)),
       make_response_(std::move(make_response)) {
     if (num_parameters <= 0 || initial_.size() != fixed_.num_dofs() || !initial_.allFinite() || !make_energy_ ||
-        !make_response_ || !convergence_ || options_.max_iterations < 0 || options_.max_line_search_steps < 1 ||
-        !(options_.line_search_shrink > 0 && options_.line_search_shrink < 1))
+        !make_response_ || !convergence_ || options_.max_iterations < 0)
         throw std::invalid_argument("StaticEquilibriumResponse: invalid initial state, options or callbacks");
 }
 

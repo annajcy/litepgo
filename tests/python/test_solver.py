@@ -79,7 +79,8 @@ def test_callback_steps_outlive_the_solve():
     assert steps[-1].gradient_norm <= 1e-12
 
 
-@pytest.mark.parametrize(('policy', 'alpha'), [(None, 1.), (MonotoneLineSearch(), 1.), (ArmijoLineSearch(.75), .5)])
+@pytest.mark.parametrize(('policy', 'alpha'), [(None, 1.), (MonotoneLineSearch(), 1.),
+                                             (ArmijoLineSearch(.75), .5), (ArmijoLineSearch(.75, shrink_factor=.25), .25)])
 def test_line_search_policy_controls_sufficient_decrease(policy, alpha):
     options = NewtonOptions(max_iterations=1, project_hessian=False, line_search=policy)
     assert options.line_search is policy

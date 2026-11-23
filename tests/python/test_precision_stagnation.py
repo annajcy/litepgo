@@ -58,7 +58,7 @@ def test_opt_in_preserves_old_outcome():
 @pytest.mark.parametrize(('bound', 'policy', 'accepts'), [
     (1., None, True),
     (.5, None, False),
-    (1., solver.ArmijoLineSearch(), True),
+    (1., solver.ArmijoLineSearch(), False),
     (1., solver.ArmijoLineSearch(.75), False),
     (.5, solver.ArmijoLineSearch(), False),
 ])
@@ -143,11 +143,105 @@ def test_real_ipc_ccd_restriction_is_not_precision(budget):
 
 
 def test_configurable_gradient_fallback_direction_limit():
-    assert solver.NewtonOptions().gradient_fallback_direction_limit == np.sqrt(EPS)
+    assert solver.MonotoneLineSearch().gradient_fallback_direction_limit == np.sqrt(EPS)
     for limit, expected in [(1e-9, False), (1e-8, True)]:
-        _, steps = run(Scalar('noisy_energy'), line_search=solver.ArmijoLineSearch(),
-                       gradient_fallback_direction_limit=limit)
+        _, steps = run(Scalar('noisy_energy'), line_search=solver.MonotoneLineSearch(gradient_fallback_direction_limit=limit))
         assert steps[0].used_gradient_fallback == expected
     for invalid in (-1., np.nan, np.inf):
         with pytest.raises(ValueError, match='gradient_fallback_direction_limit'):
-            run(Scalar(), gradient_fallback_direction_limit=invalid)
+            solver.MonotoneLineSearch(gradient_fallback_direction_limit=invalid)
+
+
+@pytest.mark.parametrize(('c1', 'expected_alpha'), [(1e-4, 1.), (.75, .5)])
+def test_armijo_checks_ambiguous_trials_including_backtracks(c1, expected_alpha):
+    class OffsetQuadratic(Scalar):
+        def eval_values(self, x, need_gradient, need_hessian):
+            value = np.ldexp(1., 54) + .5 * x[0] ** 2
+            return value, x.copy() if need_gradient else None, np.eye(1) if need_hessian else None
+
+    _, steps = run(OffsetQuadratic(), max_iterations=1, line_search=solver.ArmijoLineSearch(c1))
+    step = steps[0]
+    assert step.step == expected_alpha and step.used_gradient_fallback
+    trials = step.line_search_trials
+    assert trials[-1].decision == 'accepted_simpson'
+    assert trials[-1].simpson_change == pytest.approx(-expected_alpha + .5 * expected_alpha**2)
+    if expected_alpha < 1:
+        assert trials[0].decision == 'simpson_insufficient'
+
+
+def test_armijo_checks_small_apparent_decrease_before_acceptance():
+    class FalseDecrease(Scalar):
+        def eval_values(self, x, need_gradient, need_hessian):
+            # A small biased energy difference hides a rising residual at the full trial.
+            offset = 2.**54
+            value = offset - (4. if x[0] < .5 else 0.)
+            grad = np.array([2. - x[0]]) if need_gradient else None
+            return value, grad, np.eye(1) if need_hessian else None
+
+    result, steps = run(FalseDecrease(), line_search=solver.ArmijoLineSearch(max_trials=1))
+    assert result.status == solver.NewtonStatus.StepTooSmall
+    trial = steps[0].line_search_trials[0]
+    assert trial.energy_change < trial.change_bound and trial.decision == 'fallback_unavailable'
+
+
+@pytest.mark.parametrize(('ulps', 'accepted'), [(8, False), (512, True)])
+def test_armijo_observed_plate_margin(ulps, accepted):
+    # Scalar replay of the s=0.24875 full trial's slope, endpoint force and
+    # measured energy difference. It isolates the comparison from shell assembly.
+    g0, g1 = .0011429389285728675, 5.211466813648258e-8
+    direction = -2.124665114706548e-10 / g0
+    baseline, measured_change = 28600., 1.4406396076083183e-9
+
+    class Replay(Scalar):
+        def eval_values(self, x, need_gradient, need_hessian):
+            t = x[0] / direction
+            value = baseline + t * measured_change
+            gradient = np.array([g0 + t * (g1 - g0)]) if need_gradient else None
+            hessian = np.array([[-g0 / direction]]) if need_hessian else None
+            return value, gradient, hessian
+
+    policy = solver.ArmijoLineSearch(energy_noise_ulps=ulps, max_trials=1)
+    result, steps = run(Replay(), x=0., line_search=policy)
+    trial = steps[0].line_search_trials[0]
+    assert trial.energy_change == measured_change
+    assert steps[0].used_gradient_fallback == accepted
+    if accepted:
+        assert result.status == solver.NewtonStatus.Converged
+        assert trial.simpson_change == pytest.approx(-1.06238e-10, rel=1e-4)
+    else:
+        assert result.status == solver.NewtonStatus.StepTooSmall
+        assert trial.decision == 'insufficient_decrease'
+
+
+@pytest.mark.parametrize('policy', [solver.ArmijoLineSearch, solver.MonotoneLineSearch])
+def test_overflowing_trial_backtracks_but_invalid_start_is_an_error(policy):
+    class Exponential(Scalar):
+        def eval_values(self, x, need_gradient, need_hessian):
+            with np.errstate(over='ignore'):
+                exp_x = np.exp(x[0])
+            return (exp_x - 800*x[0], np.array([exp_x - 800]) if need_gradient else None,
+                    np.array([[exp_x]]) if need_hessian else None)
+
+    result, steps = run(Exponential(), x=0., line_search=policy())
+    assert result.status == solver.NewtonStatus.Converged
+    assert steps[0].step == 1/128
+    assert steps[0].line_search_evaluations == 8
+    assert steps[0].line_search_trials[0].decision == 'nonfinite_trial'
+    assert result.x[0] == pytest.approx(np.log(800))
+
+    result, steps = run(Exponential(), x=0., line_search=policy(max_trials=1))
+    assert result.status == solver.NewtonStatus.StepTooSmall
+    assert result.x[0] == 0. and steps[0].line_search_evaluations == 1
+    with pytest.raises(energy.NonfiniteEnergy):
+        run(Exponential(), x=799., line_search=policy())
+
+
+def test_nonfinite_simpson_midpoint_rejects_full_trial():
+    class OffsetQuadratic(Scalar):
+        def eval_values(self, x, need_gradient, need_hessian):
+            value = np.inf if x[0] == .5 else 2.**54 + .5*x[0]**2
+            return value, x.copy() if need_gradient else None, np.eye(1) if need_hessian else None
+
+    _, steps = run(OffsetQuadratic(), x=1., max_iterations=1, line_search=solver.ArmijoLineSearch())
+    assert [(trial.alpha, trial.decision) for trial in steps[0].line_search_trials] == [
+        (1., 'nonfinite_trial'), (.5, 'nonfinite_trial'), (.25, 'accepted_simpson')]

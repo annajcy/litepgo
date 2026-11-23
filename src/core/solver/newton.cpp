@@ -49,17 +49,11 @@ void check_arguments(const energy::Energy& energy, const dof::DofReduction& fixe
     if (fixed.num_dofs() != energy.num_dofs() || x0.size() != energy.num_dofs()) {
         throw std::invalid_argument("newton_solve: energy, fixed DOFs, and x0 must have the same DOF count");
     }
-    if (options.max_iterations < 0 || options.max_line_search_steps < 1) {
-        throw std::invalid_argument("newton_solve: max_iterations must be >= 0 and max_line_search_steps >= 1");
-    }
-    if (!(options.line_search_shrink > 0.0 && options.line_search_shrink < 1.0)) {
-        throw std::invalid_argument("newton_solve: line_search_shrink must lie in (0, 1)");
+    if (options.max_iterations < 0) {
+        throw std::invalid_argument("newton_solve: max_iterations must be >= 0");
     }
     if (!(options.precision_coordinate_scale > 0.0) || !std::isfinite(options.precision_coordinate_scale)) {
         throw std::invalid_argument("newton_solve: precision_coordinate_scale must be finite and positive");
-    }
-    if (!std::isfinite(options.gradient_fallback_direction_limit) || options.gradient_fallback_direction_limit < 0.0) {
-        throw std::invalid_argument("newton_solve: gradient_fallback_direction_limit must be finite and nonnegative");
     }
     if (!(options.max_coordinate_step > 0.0)) {
         throw std::invalid_argument("newton_solve: max_coordinate_step must be positive or infinity");
@@ -220,25 +214,24 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
         const bool unmodified_direction = !options.project_hessian && *shifts == 0;
         const bool reliable_direction = unmodified_direction && step.linear_backward_error <= 1e-12;
         const double initial_slope = gradient_free.dot(direction_free);
-        bool allow_gradient_fallback = false;
         if (unmodified_direction && (options.detect_precision_stagnation || reliable_direction)) {
             step.scaled_direction_norm =
                 (direction.array().abs() / x.array().abs().max(options.precision_coordinate_scale)).maxCoeff();
-            allow_gradient_fallback = reliable_direction && step.scaled_direction_norm <= options.gradient_fallback_direction_limit &&
-                                      initial_slope < 0.0 && -0.5 * initial_slope <= detail::energy_resolution(step.energy);
         }
         const bool reliable_tiny_direction = options.detect_precision_stagnation && reliable_direction &&
                                              step.scaled_direction_norm <= 128 * eps;
 
         const double scale = std::min(1.0, options.max_coordinate_step / direction.cwiseAbs().maxCoeff());
         step.feasible_step = scale * evaluation->max_feasible_step(scale * direction);
+        step.initial_slope = initial_slope;
         LineSearchResult search;
         if (step.feasible_step > 0.0) {
             search = line_search->search({energy, *evaluation, x, direction, step.feasible_step, fixed,
-                                         initial_slope, step.gradient_norm, options.max_line_search_steps,
-                                         options.line_search_shrink, allow_gradient_fallback});
+                                         initial_slope, step.gradient_norm, reliable_direction,
+                                         step.scaled_direction_norm, on_iteration ? &step.line_search_trials : nullptr});
         }
         step.line_search_evaluations = search.evaluations;
+        step.fallback_eligible = search.checked_gradient_fallback;
         step.used_gradient_fallback = search.used_gradient_fallback;
         const double alpha = search.alpha;
         if (!search.evaluation) {

@@ -23,18 +23,19 @@ The coordinate limit therefore applies before the feasible-step query, including
 CCD broad-phase construction. Infinity gives $\beta=1$. Both built-in policies
 backtrack from this feasible bound with the same shrink factor and trial budget.
 `MonotoneLineSearch` accepts energy decreases and allows floating-point comparison
-noise. `ArmijoLineSearch(c1=1e-4)` accepts when
-$E(x+\alpha\Delta x)-E(x)\leq c_1\alpha\nabla E(x)^T\Delta x$, with $0<c_1<1$.
+noise. Monotone can also check a rejected feasible full step using directional
+derivatives when the original Newton direction is reliable, sufficiently small
+and predicts a decrease within energy resolution.
 
-If the energy comparison rejects a feasible
-full step, a gradient check can still accept it when the unprojected, unshifted
-Newton direction has a small linear backward error, the scaled correction is
-at most the square root of machine epsilon, and the predicted decrease is
-within the energy comparison tolerance. It requires a smaller free gradient
-infinity norm and a negative Simpson estimate of the energy change from the
-start, midpoint and end directional derivatives. The estimated change must
-also satisfy the chosen policy's decrease condition. The iteration callback
-reports this acceptance as `used_gradient_fallback`.
+`ArmijoLineSearch(c1=1e-4, energy_noise_ulps=8)` computes the margin
+`m = (E_trial - E_current) - c1 * alpha * dot(g, d)` for each feasible trial.
+Let `b = energy_noise_ulps * ulp(abs(E_current))`. It accepts directly for
+`m < -b` and backtracks for `m > b`. For `abs(m) <= b`, the endpoint free
+gradient infinity norm must decrease, and Simpson integration at the start,
+midpoint and endpoint of the actual trial segment must give a negative change
+at or below the Armijo bound. The callback reports this acceptance as
+`used_gradient_fallback`. The band applies to shifted, projected and shortened
+trials as well as full steps. Its width estimates energy-difference uncertainty.
 
 Domain errors from an evaluation propagate
 immediately; feasible-step bounds must therefore match the energy's domain.
@@ -64,14 +65,18 @@ The context borrows the energy, current evaluation, position and direction for
 one search. Evaluate trials at `x + alpha*d` within `0 < alpha <= max_alpha`.
 Return the accepted step and its evaluation so Newton can reuse it, or return
 an empty evaluation and zero step to report failure. In Python, pass one of
-the two built-in policies to `NewtonOptions`.
+the two built-in policies to `NewtonOptions`. Both accept `max_trials` (default
+30, including the initial trial) and `shrink_factor` (default 0.5, applied after
+each rejection). Armijo additionally accepts `c1` and `energy_noise_ulps`.
+Monotone accepts `gradient_fallback_direction_limit` (default √machine epsilon)
+for its full-step gradient check. A trial that returns a nonfinite scalar energy
+consumes one trial and backtracks. Its diagnostic decision is `nonfinite_trial`.
+A nonfinite starting energy raises `energy.NonfiniteEnergy`.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `max_iterations` | 50 | Maximum accepted iterations |
 | `project_hessian` | `True` | Use the PSD approximation; `False` selects exact Hessian |
-| `max_line_search_steps` | 30 | Trial-energy budget per direction |
-| `line_search_shrink` | 0.5 | Multiplicative step reduction |
 | `line_search` | `None` | Use Monotone by default, or supply a line-search policy object |
 | `max_coordinate_step` | `inf` | Positive upper bound on each solver coordinate's absolute change per accepted iteration |
 | `detect_precision_stagnation` | `False` | Enable the conservative diagnostic below; only exact, unshifted directions qualify |
