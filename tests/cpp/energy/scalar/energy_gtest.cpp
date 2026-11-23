@@ -1,3 +1,4 @@
+#include "litepgo/energy/scalar/nonfinite_energy.hpp"
 #include "../../testing/evaluate_energy.hpp"
 #include "litepgo/energy/scalar/detail/evaluation_access.hpp"
 #include "litepgo/energy/scalar/energy.hpp"
@@ -122,12 +123,12 @@ TEST(Energy, RejectsNonFiniteValuesAsABrokenEnergy) {
     for (const double returned : {infinity, -infinity, std::nan("")}) {
         const auto energy = std::make_shared<MisbehavingEnergy>();
         energy->returned = returned;
-        EXPECT_THROW(energy->evaluate(Vec::Zero(2))->value(), std::logic_error);
+        EXPECT_THROW(energy->evaluate(Vec::Zero(2))->value(), NonfiniteEnergy);
         // The error surfaces through composites too, and is not mistaken for infeasibility.
         const litepgo::energy::WeightedSumEnergy sum({{energy, -1.0}});
-        EXPECT_THROW(sum.evaluate(Vec::Zero(2))->value(), std::logic_error);
+        EXPECT_THROW(sum.evaluate(Vec::Zero(2))->value(), NonfiniteEnergy);
         const litepgo::energy::AffineMappedEnergy mapped(energy, SpMat(Eigen::MatrixXd::Identity(2, 2).sparseView()));
-        EXPECT_THROW(mapped.evaluate(Vec::Zero(2))->value(), std::logic_error);
+        EXPECT_THROW(mapped.evaluate(Vec::Zero(2))->value(), NonfiniteEnergy);
         try {
             sum.evaluate(Vec::Zero(2))->value();
         } catch (const std::domain_error&) {

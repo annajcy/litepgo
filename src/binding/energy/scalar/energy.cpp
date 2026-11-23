@@ -1,4 +1,5 @@
 #include "litepgo/energy/scalar/energy.hpp"
+#include "litepgo/energy/scalar/nonfinite_energy.hpp"
 #include "bindings.hpp"
 #include <nanobind/eigen/dense.h>
 #include <nanobind/eigen/sparse.h>
@@ -7,6 +8,7 @@ namespace nb = nanobind;
 using namespace nb::literals;
 namespace litepgo::energy::binding {
 void bind_energy(nb::module_& m) {
+    nb::exception<NonfiniteEnergy>(m, "NonfiniteEnergy", PyExc_RuntimeError);
     nb::class_<EnergyEvaluation>(m, "EnergyEvaluation")
         .def_prop_ro("num_dofs", &EnergyEvaluation::num_dofs)
         .def_prop_ro("value", &EnergyEvaluation::value, nb::call_guard<nb::gil_scoped_release>())

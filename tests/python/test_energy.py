@@ -202,7 +202,8 @@ def test_mesh_energy_callback_errors_and_step():
         BatchEnergyFixture(mapping, lambda *args: (np.zeros(1), None, None)).evaluate(x).gradient()
     with pytest.raises(RuntimeError, match='invalid batch outputs'):
         BatchEnergyFixture(mapping, lambda *args: (np.zeros(1), np.zeros((1,2)), None)).evaluate(x).gradient()
-    with pytest.raises(RuntimeError, match='invalid batch outputs'):
+    from litepgo.energy import NonfiniteEnergy
+    with pytest.raises(NonfiniteEnergy):
         BatchEnergyFixture(mapping, lambda *args: (np.array([np.nan]), None, None)).evaluate(x).value
     bounded = BatchEnergyFixture(mapping, lambda *args: (np.zeros(1), None, None), step=lambda ids, x, dx: np.full(len(ids), .25))
     assert bounded.evaluate(x).max_feasible_step(x) == 0.25

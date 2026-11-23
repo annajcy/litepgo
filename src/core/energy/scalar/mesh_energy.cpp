@@ -1,4 +1,5 @@
 #include "litepgo/energy/scalar/mesh_energy.hpp"
+#include "litepgo/energy/scalar/nonfinite_energy.hpp"
 #include "litepgo/common/busy_scope.hpp"
 #include <Eigen/Eigenvalues>
 #include <algorithm>
@@ -70,10 +71,12 @@ double MeshEnergy::assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* h
             H.setConstant(count * n, n, nan);
         data.values = eval_batch(ids, inputs, gradient ? &g : nullptr, hessian ? &H : nullptr);
         const auto& values = data.values;
-        if (values.size() != count || !values.allFinite() ||
+        if (values.size() != count ||
             (gradient && (g.rows() != count || g.cols() != n || !g.allFinite())) ||
             (hessian && (H.rows() != count * n || H.cols() != n || !H.allFinite())))
             throw std::logic_error("MeshEnergy: invalid batch outputs");
+        if (!values.allFinite())
+            throw NonfiniteEnergy{};
         for (Eigen::Index b = 0; b < count; ++b) {
             const int e = ids[b];
             values_[e] = values[b];
@@ -90,7 +93,7 @@ double MeshEnergy::assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* h
     assembler_.assemble(views_, gradient, hessian);
     const double value = std::accumulate(values_.begin(), values_.end(), 0.);
     if (!std::isfinite(value))
-        throw std::domain_error("MeshEnergy: non-finite energy sum");
+        throw NonfiniteEnergy{};
     return value;
 }
 double MeshEnergy::feasible_step(const ConstVecRef& x, const ConstVecRef& dx) const {

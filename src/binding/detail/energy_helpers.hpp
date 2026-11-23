@@ -1,4 +1,6 @@
 #pragma once
+#include "litepgo/energy/scalar/nonfinite_energy.hpp"
+#include <cmath>
 #include "detail/sparse_matrix.hpp"
 #include "litepgo/energy/scalar/energy.hpp"
 #include <nanobind/eigen/dense.h>
@@ -46,6 +48,9 @@ template <class Base> class PyEnergy : public Base {
         if (!nb::isinstance<nb::tuple>(out) || nb::len(out) != 3)
             throw nb::type_error("Expected (value, gradient, Hessian)");
         nb::tuple values = nb::cast<nb::tuple>(out);
+        const double value = nb::cast<double>(values[0]);
+        if (!std::isfinite(value))
+            throw NonfiniteEnergy{};
         if (g) {
             *g = nb::cast<Vec>(values[1]);
             if (g->size() != this->num_dofs() || !g->allFinite())
@@ -55,7 +60,7 @@ template <class Base> class PyEnergy : public Base {
             const SpMat source = nb::cast<linalg::binding::SparseArgument>(values[2]).matrix;
             copy_derivative_values(source, *H, "Energy: invalid Hessian", "Energy: Hessian outside pattern");
         }
-        return nb::cast<double>(values[0]);
+        return value;
     }
     EnergyValues eval_projected_values(const ConstVecRef& x, EnergyEvaluation& exact) const override {
         nb::gil_scoped_acquire gil;

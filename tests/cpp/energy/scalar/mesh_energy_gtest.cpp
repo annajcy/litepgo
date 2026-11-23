@@ -1,3 +1,4 @@
+#include "litepgo/energy/scalar/nonfinite_energy.hpp"
 #include "../../testing/batch_fixtures.hpp"
 #include "../../testing/element_formula_energy.hpp"
 #include "../../testing/evaluate_energy.hpp"
@@ -266,7 +267,7 @@ TEST(MeshEnergy, RejectsProjectionOverflowAtAssemblyBoundary) {
     EXPECT_THROW(energy.evaluate(x)->projected_hessian(), std::domain_error);
 }
 
-TEST(MeshEnergy, OverflowingSumsOfFiniteElementValuesAndDerivativesThrowDomainError) {
+TEST(MeshEnergy, DistinguishesOverflowingEnergyFromOverflowingDerivatives) {
     const dof::ConstantDofMap map(mesh::TriangleTopology(3, {{0, 1, 2}, {0, 1, 2}}), 2);
     const Vec x = Vec::Zero(2);
     for (int request : {0, 1, 2}) {
@@ -279,7 +280,7 @@ TEST(MeshEnergy, OverflowingSumsOfFiniteElementValuesAndDerivativesThrowDomainEr
             return request == 0 ? scale : 0;
         });
         if (request == 0)
-            EXPECT_THROW(energy.evaluate(x)->value(), std::domain_error);
+            EXPECT_THROW(energy.evaluate(x)->value(), litepgo::energy::NonfiniteEnergy);
         if (request == 1)
             EXPECT_THROW(energy.evaluate(x)->gradient(), std::domain_error);
         if (request == 2)

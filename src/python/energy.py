@@ -102,12 +102,13 @@ EnergyEvaluation = _native.EnergyEvaluation
 Energy = _native.Energy
 FixedPatternEnergy = _native.FixedPatternEnergy
 DynamicPatternEnergy = _native.DynamicPatternEnergy
+NonfiniteEnergy = _native.NonfiniteEnergy
 QuadraticEnergy = _native.QuadraticEnergy
 VertexPullingEnergy = _native.VertexPullingEnergy
 WeightedSumEnergy = _native.WeightedSumEnergy
 AffineMappedEnergy = _native.AffineMappedEnergy
 
-__all__ = ["FixedPatternEnergy", "DynamicPatternEnergy", "EnergyEvaluation", "Energy", "QuadraticEnergy", "VertexPullingEnergy", "WeightedSumEnergy", "AffineMappedEnergy"]
+__all__ = ["NonfiniteEnergy", "FixedPatternEnergy", "DynamicPatternEnergy", "EnergyEvaluation", "Energy", "QuadraticEnergy", "VertexPullingEnergy", "WeightedSumEnergy", "AffineMappedEnergy"]
 
 from litepgo._core.energy import Response, ResponseEvaluation, FixedPatternResponse, DynamicPatternResponse
 

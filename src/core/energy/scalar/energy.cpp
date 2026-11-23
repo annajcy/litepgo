@@ -1,4 +1,5 @@
 #include "litepgo/energy/scalar/energy.hpp"
+#include "litepgo/energy/scalar/nonfinite_energy.hpp"
 #include "litepgo/energy/scalar/detail/evaluation_access.hpp"
 #include "litepgo/linalg/sparse_pattern.hpp"
 #include <Eigen/Eigenvalues>
@@ -39,7 +40,7 @@ EnergyValues EnergyEvaluation::compute_projected() {
 void EnergyEvaluation::save(EnergyValues result, bool gradient, bool hessian, bool projected) {
     const int num_dofs_ = num_dofs();
     if (!std::isfinite(result.value))
-        throw std::logic_error("Energy: values must be finite");
+        throw NonfiniteEnergy{};
     if (result.gradient.has_value() != gradient || result.hessian.has_value() != hessian)
         throw std::logic_error("Energy: requested outputs missing or unexpected outputs returned");
     if (result.gradient && (result.gradient->size() != num_dofs_ || !result.gradient->allFinite()))
