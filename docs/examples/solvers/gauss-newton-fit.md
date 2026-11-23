@@ -1,6 +1,6 @@
 # Exponential curve fitting
 
-[Back to Newton and Gauss–Newton](./index.md)
+[Back to nonlinear solver examples](./index.md)
 
 **Problem.** Fit amplitude $a$ and rate $b$ to nine samples at
 $t_i\in[0,2]$:

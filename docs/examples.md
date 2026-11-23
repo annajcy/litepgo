@@ -51,6 +51,7 @@ last digits on every platform.
 | Energy | [`mesh_response_subclass`](examples/energy/mesh-response-subclass.md) | Subclass assembly, JVP/VJP, and parameter fitting |
 | Energy | [`custom_response`](examples/energy/custom-response.md) | Fixed/dynamic vector residuals and Jacobians |
 | Energy | [`mesh_response`](examples/energy/mesh-response.md) | Batched fixed-pose material-force calibration |
+| Solvers | [`lbfgs_springs`](examples/solvers/lbfgs-springs.md) | Fixed endpoints and force balance |
 | Solvers | [`newton_chain`](examples/solvers/newton-chain.md) | Hard constraints and a complete Newton solve |
 | Solvers | [`thread_limit`](examples/solvers/thread-limit.md) | Scoped TBB limits, nesting, and exception cleanup |
 | Solvers | [`gauss_newton_fit`](examples/solvers/gauss-newton-fit.md) | Analytic nonlinear least squares |

@@ -1,12 +1,12 @@
 # Nonlinear solvers
 
-Newton minimizes a scalar energy with hard fixed DOFs. Gauss–Newton minimizes the
-squared norm of a response. Both need analytic derivatives. Newton requires an explicit `convergence` policy;
+Newton and preconditioned L-BFGS minimize a scalar energy with hard fixed DOFs. Gauss–Newton minimizes the
+squared norm of a response. All three methods use analytic derivatives. Newton requires an explicit `convergence` policy;
 Gauss–Newton requires a positive finite `gradient_tolerance`.
 
 ## Module architecture
 
-The module contains two nonlinear algorithms and one differentiable equilibrium
+The module contains three nonlinear algorithms and one differentiable equilibrium
 wrapper. Each algorithm consumes an abstract energy/response and delegates sparse
 systems to [linalg](../linalg/index.md). `StaticEquilibriumResponse` calls Newton for the
 state and uses exact stiffness solves for Jacobians and JVP/VJP products.
@@ -16,6 +16,8 @@ flowchart TB
   accTitle: Nonlinear solver interfaces and delegated linear solves
   accDescr: Newton consumes Energy and Gauss-Newton consumes a residual Response. StaticEquilibriumResponse builds an Energy, invokes Newton, and uses exact stiffness for sensitivities. All sparse factorizations are delegated to linalg.
   energy["Energy and fixed DOFs"] --> newton["newton_solve"]
+  energy --> lbfgs["lbfgs_solve"]
+  lbfgs -->|projected preconditioner| linear
   residual["Residual Response"] --> gauss["gauss_newton_solve"]
   factory["Energy and force-response factories"] --> equilibrium["StaticEquilibriumResponse"]
   equilibrium -->|forward state| newton
@@ -35,6 +37,7 @@ an observation Jacobian.
 | Topic | Read |
 | --- | --- |
 | Minimize an Energy with fixed DOFs and feasible steps | [Constrained Newton](newton.md) |
+| Minimize an Energy with limited-memory updates | [Preconditioned L-BFGS](lbfgs.md) |
 | Fit a residual Response with damped normal equations | [Gauss–Newton](gauss-newton.md) |
 | Differentiate a solved state and its reactions | [Equilibrium sensitivities](equilibrium.md) |
 | Select observations, parameters and an outer optimizer | [Inverse-problem workflow](inverse.md) |

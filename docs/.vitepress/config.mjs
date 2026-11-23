@@ -95,6 +95,7 @@ export default defineConfig({
         ] },
         { text: 'Solvers', link: '/guide/solver/', collapsed: true, items: [
           { text: 'Newton method', link: '/guide/solver/newton' },
+          { text: 'Preconditioned L-BFGS', link: '/guide/solver/lbfgs' },
           { text: 'Gauss–Newton least squares', link: '/guide/solver/gauss-newton' },
           { text: 'Equilibrium sensitivities', link: '/guide/solver/equilibrium' },
           { text: 'Inverse problems', link: '/guide/solver/inverse' }
@@ -128,7 +129,8 @@ export default defineConfig({
           { text: 'Custom vector responses', link: '/examples/energy/custom-response' },
           { text: 'Batched material-force fitting', link: '/examples/energy/mesh-response' }
         ] },
-        { text: 'Newton and Gauss–Newton', link: '/examples/solvers/', collapsed: true, items: [
+        { text: 'Nonlinear solvers', link: '/examples/solvers/', collapsed: true, items: [
+          { text: 'L-BFGS spring relaxation', link: '/examples/solvers/lbfgs-springs' },
           { text: 'Constrained chain', link: '/examples/solvers/newton-chain' },
           { text: 'TBB thread limits', link: '/examples/solvers/thread-limit' },
           { text: 'Exponential curve fitting', link: '/examples/solvers/gauss-newton-fit' }

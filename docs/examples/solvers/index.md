@@ -1,4 +1,4 @@
-# Newton and Gauss–Newton examples
+# Nonlinear solver examples
 
 These programs need no input files. They construct explicit objectives with known
 solutions. The [solver guide](../../guide/solver/index.md) explains damping, feasible
@@ -8,6 +8,7 @@ All commands run from the repository root after [configuring the release build](
 
 ## Examples
 
+- [L-BFGS spring relaxation](./lbfgs-springs.md). Check force balance after a constrained energy solve.
 - [Constrained chain](./newton-chain.md). Hard constraints and a complete Newton solve.
 - [TBB thread limits](./thread-limit.md). Python scoped limits and C++ runtime/arena controls.
 - [Exponential curve fitting](./gauss-newton-fit.md). Analytic nonlinear least squares.

@@ -1,6 +1,6 @@
 # Constrained chain
 
-[Back to Newton and Gauss–Newton](./index.md)
+[Back to nonlinear solver examples](./index.md)
 
 **Problem.** Minimize
 
