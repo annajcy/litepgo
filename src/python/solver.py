@@ -44,6 +44,12 @@ newton_solve = _native.newton_solve
 __all__ = ["ConvergenceState", "AbsoluteConvergence", "CombinedConvergence", "NewtonOptions", "NewtonStatus", "NewtonStep", "NewtonResult", "newton_solve"]
 __all__ += ["LineSearchPolicy", "MonotoneLineSearch", "ArmijoLineSearch"]
 
+LBFGSOptions = _native.LBFGSOptions
+LBFGSStatus = _native.LBFGSStatus
+LBFGSResult = _native.LBFGSResult
+lbfgs_solve = _native.lbfgs_solve
+__all__ += ["LBFGSOptions", "LBFGSStatus", "LBFGSResult", "lbfgs_solve"]
+
 GaussNewtonOptions = _native.GaussNewtonOptions
 GaussNewtonStatus = _native.GaussNewtonStatus
 GaussNewtonResult = _native.GaussNewtonResult
