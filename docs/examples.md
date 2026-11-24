@@ -59,6 +59,7 @@ last digits on every platform.
 | Solvers | [`newton_chain`](examples/solvers/newton-chain.md) | Hard constraints and a complete Newton solve |
 | Solvers | [`thread_limit`](examples/solvers/thread-limit.md) | Scoped TBB limits, nesting, and exception cleanup |
 | Solvers | [`gauss_newton_fit`](examples/solvers/gauss-newton-fit.md) | Analytic nonlinear least squares |
+| Mesh | [`mesh_components`](examples/mesh/mesh-components.md) | Merge bodies, split connected components and track original IDs |
 | Mesh | [`laplacian_optimization`](examples/mesh/laplacian-optimization.md) | Edge/one-ring assembly, smoothing and editing |
 | Mesh | [`arap`](examples/mesh/arap.md) | Rotation fitting and constrained global solves |
 | Mesh Processing | [`constrained_remesh`](examples/mesh-processing/constrained-remesh.md) | CGAL remeshing with fixed positions, protected boundaries, and a self-intersection check |

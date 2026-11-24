@@ -22,6 +22,7 @@ def test_thread_limit_example():
 @pytest.mark.parametrize(
     "folder,name",
     [
+        ("mesh", "mesh_components"),
         ("fem/assembly", "hex_q1_mass_matrix"),
         ("fem/assembly", "hex_hermite_mass_matrix"),
         ("fem/assembly", "shell_mass_matrix"),

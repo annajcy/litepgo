@@ -37,7 +37,6 @@ def main():
     box = mesh.read_veg(args.input)
     if box.topology.num_cells == 0:
         raise RuntimeError("Example requires a nonempty mesh")
-    box_vertices = box.topology.num_vertices
     box_nodes = box.positions
     bottom = box_nodes[:, 1].min()
     height = box_nodes[:, 1].max() - bottom
@@ -47,12 +46,10 @@ def main():
     # Two copies of the box, one body each, the upper one a small gap above the lower.
     gap = 0.04 * height
     # A small lateral offset avoids an exactly symmetric contact bifurcation.
-    rest_nodes = np.vstack(
-        [box_nodes, box_nodes + [0.013 * height, height + gap, 0.017 * height]]
-    )
-    rest_positions = rest_nodes.ravel()
-    cells = np.vstack([box.cells, box.cells + box_vertices]).astype(np.int32)
-    stack = mesh.TetMesh(rest_nodes, cells)
+    upper_box = mesh.TetMesh(box_nodes + [0.013 * height, height + gap, 0.017 * height], box.topology)
+    merged = mesh.merge_meshes([box, upper_box])
+    stack = merged.mesh
+    rest_positions = stack.positions.ravel()
     topology = stack.topology
 
     rest_position_map = dof.VertexDofMap(topology, 3)
@@ -77,7 +74,7 @@ def main():
     clamped_vertices = np.flatnonzero(np.abs(box_nodes[:, 1] - bottom) <= tolerance)
     pulled_vertices = (
         np.flatnonzero(np.abs(box_nodes[:, 1] - bottom - height) <= tolerance)
-        + box_vertices
+        + merged.vertex_offsets[1]
     )
     clamped = (3 * clamped_vertices[:, None] + np.arange(3)).ravel().tolist()
     pulled_dofs = (3 * pulled_vertices[:, None] + np.arange(3)).astype(np.int32)

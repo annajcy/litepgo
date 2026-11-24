@@ -1,4 +1,4 @@
-# Mesh optimization examples
+# Mesh examples
 
 The Laplacian and ARAP examples start from a 9-by-9 triangulated square by
 default. The Python versions also accept tetrahedral input. The unknowns are
@@ -10,5 +10,6 @@ All commands run from the repository root after [configuring the release build](
 
 ## Examples
 
+- [Merge meshes and split components](./mesh-components.md). Track input vertex, cell and body IDs.
 - [Laplacian smoothing and editing](./laplacian-optimization.md). Edge/one-ring assembly, smoothing and editing.
 - [ARAP local-global deformation](./arap.md). Rotation fitting and constrained global solves.

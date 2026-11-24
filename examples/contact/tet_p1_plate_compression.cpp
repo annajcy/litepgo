@@ -13,6 +13,7 @@
 #include "litepgo/fem/response/interpolated_response.hpp"
 #include "litepgo/linalg/sparse_solver/auto_sparse_solver.hpp"
 #include "litepgo/mesh/extract_surface.hpp"
+#include "litepgo/mesh/mesh_components.hpp"
 #include "litepgo/mesh/io/obj.hpp"
 #include "litepgo/mesh/io/veg.hpp"
 #include "litepgo/solver/newton.hpp"
@@ -40,20 +41,13 @@ int main(int argc, char** argv) {
 
     // Two copies of the box, one body each, the upper one a small gap above the lower.
     const double gap = 0.04 * height;
-    Vec rest_positions(2 * box.positions.size());
-    rest_positions << box.positions, box.positions;
+    std::array bodies{box, box};
     // A small lateral offset avoids an exactly symmetric contact bifurcation.
-    for (int v = box_vertices; v < 2 * box_vertices; ++v)
-        rest_positions.segment<3>(3 * v) += Eigen::Vector3d(0.013 * height, 0.017 * height, height + gap);
-    std::vector<mesh::TetTopology::Cell> cells;
-    for (int body = 0; body < 2; ++body)
-        for (int e = 0; e < box.topology.num_cells(); ++e) {
-            auto cell = box.topology.cell_vertices(e);
-            for (int& v : cell)
-                v += body * box_vertices;
-            cells.push_back(cell);
-        }
-    const mesh::TetMesh stack{rest_positions, mesh::TetTopology(2 * box_vertices, std::move(cells))};
+    for (int v = 0; v < box_vertices; ++v)
+        bodies[1].positions.segment<3>(3 * v) += Eigen::Vector3d(0.013 * height, 0.017 * height, height + gap);
+    const auto merged = mesh::merge_meshes<4>(bodies);
+    const auto& stack = merged.mesh;
+    const auto& rest_positions = stack.positions;
     const auto& topology = stack.topology;
 
     const dof::VertexDofMap rest_position_map(topology, 3);
@@ -81,7 +75,7 @@ int main(int argc, char** argv) {
         if (std::abs(box_nodes(v, 2) - bottom) <= tolerance)
             clamped.insert(clamped.end(), {3 * v, 3 * v + 1});
         if (std::abs(box_nodes(v, 2) - bottom - height) <= tolerance) {
-            const int upper = v + box_vertices;
+            const int upper = v + merged.vertex_offsets[1];
             clamped.insert(clamped.end(), {3 * upper, 3 * upper + 1});
         }
     }

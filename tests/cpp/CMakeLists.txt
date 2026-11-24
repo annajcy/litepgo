@@ -199,6 +199,8 @@ foreach(example tet_p1_plastic_twist hex_q1_plastic_twist hex_hermite_plastic_tw
     add_test(NAME FemPlasticTwist.${example} COMMAND $<TARGET_FILE:${example}> ${plastic_twist_input})
 endforeach()
 
+add_dependencies(litepgo_tests mesh_components)
+add_test(NAME MeshComponentsExample COMMAND mesh_components)
 add_dependencies(litepgo_tests tet_p1_box_stack)
 add_test(NAME ContactEquilibrium.tet_p1_box_stack COMMAND $<TARGET_FILE:tet_p1_box_stack>)
 add_dependencies(litepgo_tests contact_area_weighting)

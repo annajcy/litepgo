@@ -139,7 +139,8 @@ export default defineConfig({
           { text: 'TBB thread limits', link: '/examples/solvers/thread-limit' },
           { text: 'Exponential curve fitting', link: '/examples/solvers/gauss-newton-fit' }
         ] },
-        { text: 'Mesh optimization', link: '/examples/mesh/', collapsed: true, items: [
+        { text: 'Mesh', link: '/examples/mesh/', collapsed: true, items: [
+          { text: 'Merge and split meshes', link: '/examples/mesh/mesh-components' },
           { text: 'Laplacian smoothing and editing', link: '/examples/mesh/laplacian-optimization' },
           { text: 'ARAP local-global deformation', link: '/examples/mesh/arap' }
         ] },
