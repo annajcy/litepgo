@@ -240,6 +240,18 @@ ShellFemEnergy = _native.ShellFemEnergy
 ShellFemForceMaterialResponse = _native.ShellFemForceMaterialResponse
 ShellFemForceFpResponse = _native.ShellFemForceFpResponse
 
+def assemble_shell_mass_matrix(mesh, *, thickness, density):
+    """Return the consistent CSC mass matrix for a P1 triangle midsurface.
+
+    thickness is a uniform positive rest thickness. density(face, X) returns
+    positive finite mass per unit rest volume at a physical rest position.
+    The matrix acts on three translational DOFs per vertex in xyz order.
+    """
+    if not callable(density):
+        raise TypeError("density must be callable as density(face, X)")
+    return _native._shell_mass_matrix(mesh, thickness, density)
+
+
 def assemble_volume_mass_matrix(mesh, *, basis, density):
     """Return the consistent CSC mass matrix in vertex-major xyz order.
 
@@ -261,6 +273,7 @@ def assemble_volume_mass_matrix(mesh, *, basis, density):
 
 
 __all__ = [
+    "assemble_shell_mass_matrix",
     "assemble_volume_mass_matrix",
     "sample_boundary",
     "SampledBoundary",

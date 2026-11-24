@@ -1,4 +1,5 @@
-#include "litepgo/fem/assembly/detail/volume_mass_assembly.hpp"
+#include "litepgo/fem/assembly/detail/mass_assembly.hpp"
+#include "litepgo/fem/assembly/volume_mass_matrix.hpp"
 #include "litepgo/fem/quadrature/1d/gauss_legendre_1d.hpp"
 
 #include <Eigen/Geometry>

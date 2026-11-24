@@ -88,7 +88,7 @@ NB_MODULE(_core, m) {
     litepgo::fem::binding::bind_fem_kinematics_basis_dof_transform(fem);
     litepgo::fem::binding::bind_fem_kinematics_volumetric_element(fem);
     litepgo::fem::binding::bind_positive_det_feasible_step(fem);
-    litepgo::fem::binding::bind_volume_mass_matrix(fem);
+    litepgo::fem::binding::bind_mass_matrices(fem);
     litepgo::fem::binding::bind_dof_derivatives(fem);
     litepgo::fem::binding::bind_fem_point_displacement_map(fem);
     litepgo::fem::binding::bind_batch_materials(fem);

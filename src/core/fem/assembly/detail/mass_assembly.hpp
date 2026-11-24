@@ -1,6 +1,7 @@
 #pragma once
 
-#include "litepgo/fem/assembly/volume_mass_matrix.hpp"
+#include "litepgo/fem/assembly/volume_density.hpp"
+#include "litepgo/mesh/mesh_data.hpp"
 
 #include <array>
 #include <cmath>
@@ -29,7 +30,7 @@ SpMat assemble_scalar_mass(const mesh::MeshData<K>& mesh, const VolumeDensity& d
     constexpr int entries_per_cell = n * n;
     if (num_vertices > std::numeric_limits<int>::max() / (3 * slots) ||
         num_cells > std::numeric_limits<int>::max() / entries_per_cell)
-        throw std::invalid_argument("volume mass matrix exceeds sparse index range");
+        throw std::invalid_argument("mass matrix exceeds sparse index range");
     if (!density)
         throw std::invalid_argument("mass density callback must be callable");
 
@@ -59,7 +60,7 @@ SpMat assemble_scalar_mass(const mesh::MeshData<K>& mesh, const VolumeDensity& d
     SpMat matrix(slots * num_vertices, slots * num_vertices);
     matrix.setFromTriplets(entries.begin(), entries.end());
     if (!matrix.coeffs().allFinite())
-        throw std::overflow_error("assembled volume mass matrix exceeds representable range");
+        throw std::overflow_error("assembled mass matrix exceeds representable range");
     return matrix;
 }
 

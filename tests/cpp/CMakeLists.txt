@@ -46,6 +46,7 @@ add_executable(litepgo_fem_tests
     fem/basis/3d/tet_p1_basis_gtest.cpp
     fem/response/sampling_response_gtest.cpp
     fem/response/interpolated_response_gtest.cpp
+    fem/assembly/shell_mass_matrix_gtest.cpp
     fem/assembly/volume_mass_matrix_gtest.cpp
     fem/assembly/basis_dof_transform_gtest.cpp
     fem/basis/1d/linear_lagrange_basis_gtest.cpp
