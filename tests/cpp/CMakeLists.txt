@@ -110,6 +110,7 @@ add_dependencies(litepgo_tests litepgo_spatial_tests)
 gtest_discover_tests(litepgo_spatial_tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(litepgo_common_tests
+    common/disjoint_set_gtest.cpp
     common/build_info_gtest.cpp
     common/busy_scope_gtest.cpp
     common/memory_gtest.cpp

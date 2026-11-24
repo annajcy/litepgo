@@ -118,3 +118,12 @@ arena.execute([&] {
 
 An arena still respects the runtime's global worker limit. The Python context
 manager implements `global_control`, not arena-local execution.
+
+## Disjoint sets
+
+Include `<litepgo/common/disjoint_set.hpp>` and construct
+`litepgo::common::DisjointSet sets(n)` for integer IDs in `[0, n)`.
+`sets.unite(a, b)` joins the sets containing two IDs. Two IDs belong to the
+same set when their `find` results are equal. Representatives can change
+after a union. Mesh component ordering is defined by the
+[mesh API](mesh/data.md#merging-meshes-and-splitting-connected-components).
