@@ -82,6 +82,7 @@ void bind_sample_boundary(nanobind::module_& m);
 void bind_fem_kinematics_basis_dof_transform(nanobind::module_& m);
 void bind_fem_kinematics_volumetric_element(nanobind::module_& m);
 void bind_positive_det_feasible_step(nanobind::module_& m);
+void bind_volume_mass_matrix(nanobind::module_& m);
 void bind_dof_derivatives(nanobind::module_& m);
 void bind_fem_point_displacement_map(nanobind::module_& m);
 void bind_fem_volumetric_fem_energy(nanobind::module_& m);

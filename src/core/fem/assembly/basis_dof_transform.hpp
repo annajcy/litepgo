@@ -2,10 +2,10 @@
 
 #include "litepgo/common/types.hpp"
 #include "litepgo/energy/response/response.hpp"
+#include "litepgo/fem/assembly/detail/hermite_box.hpp"
 #include "litepgo/fem/basis/3d/hex_hermite_basis.hpp"
 #include "litepgo/fem/basis/3d/hex_q1_basis.hpp"
 #include "litepgo/fem/basis/3d/tet_p1_basis.hpp"
-#include <array>
 #include <stdexcept>
 
 namespace litepgo::fem {
@@ -63,32 +63,20 @@ template <> class BasisDofTransform<HexHermiteBasis> {
     // X must represent a positive axis-aligned affine box throughout the reference domain.
     // shortcut: only corners are checked; curved geometry needs a different mapping.
     explicit BasisDofTransform(energy::Response& X) {
-        Eigen::MatrixXd nodes(8, 3);
+        Eigen::Matrix<double, 3, 8> nodes;
         if ((X.num_inputs() != 3 || X.num_outputs() != 3))
             throw std::invalid_argument("Hermite DOFs require three reference components");
         for (int v = 0; v < 8; ++v) {
             const auto position = X.evaluate(HexQ1Basis::coefficient_info(v).point)->value();
             if (position.size() != 3 || !position.allFinite())
                 throw std::invalid_argument("Hermite DOFs require finite three-component reference values");
-            nodes.row(v) = position.transpose();
+            nodes.col(v) = position;
         }
-        const Eigen::Vector3d origin = nodes.row(0).transpose();
-        const Eigen::Vector3d lengths(nodes(1, 0) - origin.x(), nodes(3, 1) - origin.y(), nodes(4, 2) - origin.z());
-        if (!lengths.allFinite() || (lengths.array() <= 0).any())
-            throw std::invalid_argument("Hermite DOF transform requires positive axis-aligned box dimensions");
-        for (int v = 0; v < 8; ++v) {
-            const Eigen::Vector3d normalized = (nodes.row(v).transpose() - origin).cwiseQuotient(lengths);
-            if (!normalized.allFinite() || !(normalized - HexHermiteBasis::coefficient_info(8 * v).point).isZero(1e-12))
-                throw std::invalid_argument("Hermite DOF transform requires axis-aligned boxes in Hex corner order");
-        }
-        const auto [hx, hy, hz] = std::array{lengths.x(), lengths.y(), lengths.z()};
-        const Eigen::Matrix<double, 8, 1> slots{1, hx, hy, hz, hx * hy, hx * hz, hy * hz, hx * hy * hz};
+        const detail::HermiteBox box(nodes);
         scales_.resize(3 * HexHermiteBasis::num_basis_functions);
         for (int v = 0; v < 8; ++v)
             for (int slot = 0; slot < 8; ++slot)
-                scales_.segment<3>(3 * (8 * v + slot)).setConstant(slots[slot]);
-        if (!scales_.allFinite() || scales_.minCoeff() <= 0)
-            throw std::invalid_argument("Hermite DOF transform requires finite positive DOF scales");
+                scales_.segment<3>(3 * (8 * v + slot)).setConstant(box.slots[slot]);
     }
     Eigen::MatrixXd to_coefficients(const Eigen::MatrixXd& local) const {
         if (local.rows() != 8 || local.cols() != 24 || !local.allFinite())

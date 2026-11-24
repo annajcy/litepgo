@@ -54,7 +54,8 @@ the geometry determinant. There is no separate local-density interface.
 See the FEM guide for formulas, shapes, packing and feasibility conventions.
 """
 
-from litepgo._core import fem as _native
+
+from litepgo._core import fem as _native, mesh as _mesh
 
 
 class PyVolumetricMaterial(_native.PyVolumetricMaterial):
@@ -239,7 +240,28 @@ ShellFemEnergy = _native.ShellFemEnergy
 ShellFemForceMaterialResponse = _native.ShellFemForceMaterialResponse
 ShellFemForceFpResponse = _native.ShellFemForceFpResponse
 
+def assemble_volume_mass_matrix(mesh, *, basis, density):
+    """Return the consistent CSC mass matrix in vertex-major xyz order.
+
+    Use TetP1Basis for TetMesh, or HexQ1Basis or HexHermiteBasis for HexMesh.
+    Hermite uses 24 DOFs per vertex on axis-aligned affine boxes. Supply a callable `density(cell, X)`, where `cell` is the zero-based
+    element index and `X` is the integration point's physical rest position.
+    Density values must be positive and finite, in mass per unit rest volume.
+    u and v share generalized DOFs.
+    """
+    if not callable(density):
+        raise TypeError("density must be callable as density(cell, X)")
+    if basis is TetP1Basis and isinstance(mesh, _mesh.TetMesh):
+        return _native._tet_p1_mass_matrix(mesh, density)
+    if basis is HexQ1Basis and isinstance(mesh, _mesh.HexMesh):
+        return _native._hex_q1_mass_matrix(mesh, density)
+    if basis is HexHermiteBasis and isinstance(mesh, _mesh.HexMesh):
+        return _native._hex_hermite_mass_matrix(mesh, density)
+    raise TypeError("expected TetMesh with TetP1Basis or HexMesh with HexQ1Basis or HexHermiteBasis")
+
+
 __all__ = [
+    "assemble_volume_mass_matrix",
     "sample_boundary",
     "SampledBoundary",
     "build_point_displacement_map",

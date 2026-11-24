@@ -37,6 +37,9 @@ last digits on every platform.
 | --- | --- | --- |
 | FEM | [`sampling_response`](examples/fem/sampling-response.md) | Coefficient maps to fixed-point values and reference derivatives |
 | FEM | [`interpolated_response`](examples/fem/interpolated-response.md) | Fixed coefficients and exact spatial derivatives |
+| FEM | [`hex_hermite_mass_matrix`](examples/fem/hex-hermite-mass-matrix.md) | Consistent mass, derivative slots, and kinetic energy with spatial density |
+| FEM | [`hex_q1_mass_matrix`](examples/fem/hex-q1-mass-matrix.md) | Consistent mass and kinetic energy on a non-affine hexahedron |
+| FEM | [`tet_p1_mass_matrix`](examples/fem/tet-p1-mass-matrix.md) | Consistent mass and kinetic energy on a tetrahedral mesh |
 | FEM | [`tet_p1_basis`](examples/fem/tet-p1-basis.md) | Shape functions, target sampling at vertices, and scalar Field reconstruction |
 | FEM | [`hermite_interpolation`](examples/fem/hermite-interpolation.md) | Value/derivative samples and Hermite Field reconstruction in 2D/3D |
 | FEM | [`quadrature_integration`](examples/fem/quadrature-integration.md) | Reference integration in 1D/2D/3D and simplex area/volume weights |

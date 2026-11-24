@@ -46,6 +46,7 @@ add_executable(litepgo_fem_tests
     fem/basis/3d/tet_p1_basis_gtest.cpp
     fem/response/sampling_response_gtest.cpp
     fem/response/interpolated_response_gtest.cpp
+    fem/assembly/volume_mass_matrix_gtest.cpp
     fem/assembly/basis_dof_transform_gtest.cpp
     fem/basis/1d/linear_lagrange_basis_gtest.cpp
     fem/assembly/shell_fem_energy_gtest.cpp
@@ -212,6 +213,12 @@ add_dependencies(litepgo_tests spatial_query point_embedding)
 add_test(NAME SpatialQueryExample COMMAND $<TARGET_FILE:spatial_query>)
 add_test(NAME PointEmbeddingExample COMMAND $<TARGET_FILE:point_embedding>)
 
+add_dependencies(litepgo_tests hex_hermite_mass_matrix)
+add_test(NAME HexHermiteMassExample COMMAND hex_hermite_mass_matrix)
+add_dependencies(litepgo_tests hex_q1_mass_matrix)
+add_test(NAME HexQ1MassExample COMMAND hex_q1_mass_matrix)
+add_dependencies(litepgo_tests tet_p1_mass_matrix)
+add_test(NAME TetP1MassExample COMMAND tet_p1_mass_matrix)
 add_dependencies(litepgo_tests tet_p1_basis)
 add_test(NAME FemBasisExample COMMAND $<TARGET_FILE:tet_p1_basis>)
 add_dependencies(litepgo_tests hermite_interpolation)
