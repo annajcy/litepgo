@@ -28,10 +28,13 @@ has_cgal = _native.has_cgal
 has_self_intersections = _native.has_self_intersections
 isotropic_remesh = _native.isotropic_remesh
 
+merge_meshes = _native.merge_meshes
+split_connected_components = _native.split_connected_components
+
 ExtractedSurface = _native.ExtractedSurface
 extract_surface_with_vertices = _native.extract_surface_with_vertices
 
-__all__ = ["ExtractedSurface", "extract_surface_with_vertices",
+__all__ = ["merge_meshes", "split_connected_components", "ExtractedSurface", "extract_surface_with_vertices",
     "TriangleTopology",
     "TetTopology",
     "QuadTopology",

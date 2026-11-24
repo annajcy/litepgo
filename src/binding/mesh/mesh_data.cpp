@@ -1,10 +1,13 @@
 #include "litepgo/mesh/mesh_data.hpp"
 #include "bindings.hpp"
 #include "detail/mesh_helpers.hpp"
+#include "litepgo/mesh/mesh_components.hpp"
 #include <nanobind/eigen/dense.h>
 
 #include <limits>
+#include <nanobind/stl/vector.h>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace nb = nanobind;
@@ -15,8 +18,24 @@ namespace {
 
 using Positions = Eigen::Matrix<double, Eigen::Dynamic, 3, Eigen::RowMajor>;
 
+Eigen::VectorXi indices(const std::vector<int>& ids) {
+    return Eigen::Map<const Eigen::VectorXi>(ids.data(), ids.size());
+}
+
 template <int K> void bind_mesh_data(nb::module_& m, const char* name) {
     using Mesh = MeshData<K>;
+    using Merged = MergedMesh<K>;
+    using Part = MeshComponent<K>;
+    nb::class_<Merged>(m, ("Merged" + std::string(name)).c_str())
+        .def_ro("mesh", &Merged::mesh)
+        .def_prop_ro("vertex_offsets", [](const Merged& r) { return indices(r.vertex_offsets); })
+        .def_prop_ro("cell_offsets", [](const Merged& r) { return indices(r.cell_offsets); });
+    nb::class_<Part>(m, (std::string(name) + "Component").c_str())
+        .def_ro("mesh", &Part::mesh)
+        .def_prop_ro("vertex_ids", [](const Part& p) { return indices(p.vertex_ids); })
+        .def_prop_ro("cell_ids", [](const Part& p) { return indices(p.cell_ids); });
+    m.def("merge_meshes", [](const std::vector<Mesh>& inputs) { return merge_meshes<K>(inputs); }, "inputs"_a);
+    m.def("split_connected_components", &split_connected_components<K>, "mesh"_a);
     nb::class_<Mesh>(m, name)
         .def(
             "__init__",
