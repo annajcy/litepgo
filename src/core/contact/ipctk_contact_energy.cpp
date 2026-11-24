@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <map>
 #include <stdexcept>
@@ -100,6 +101,7 @@ void add_block(SpMat& hessian, const ipc::MatrixMax12d& local, int a, int b, int
 } // namespace
 
 struct IPCTKContactEnergy::Impl {
+    mutable std::atomic<std::size_t> searches{0};
     ipc::CollisionMesh mesh;
     ipc::BarrierPotential barrier;
     ipc::TightInclusionCCD ccd;
@@ -140,6 +142,7 @@ struct IPCTKContactEnergy::Impl {
     }
 
     ipc::NormalCollisions collisions(const Eigen::MatrixXd& V) const {
+        searches.fetch_add(1, std::memory_order_relaxed);
         ipc::NormalCollisions result;
         result.set_use_area_weighting(use_area_weighting);
         if (!pair_weights.configured()) {
@@ -222,6 +225,10 @@ IPCTKContactEnergy::IPCTKContactEnergy(const mesh::TriangleMesh& surface, IPCTKC
 
 IPCTKContactEnergy::~IPCTKContactEnergy() = default;
 
+std::size_t IPCTKContactEnergy::num_contact_searches() const noexcept {
+    return impl_->searches.load(std::memory_order_relaxed);
+}
+
 int IPCTKContactEnergy::num_active_pairs(const ConstVecRef& x) const {
     if (x.size() != num_dofs() || !x.allFinite()) {
         throw std::invalid_argument("IPCTKContactEnergy::num_active_pairs requires num_dofs finite entries");
@@ -266,14 +273,61 @@ ContactSnapshot IPCTKContactEnergy::contact_snapshot(const ConstVecRef& x) const
     return result;
 }
 
-SpMat IPCTKContactEnergy::hessian_pattern_at(const ConstVecRef& x) const {
-    if (!x.allFinite()) {
-        throw std::invalid_argument("IPCTKContactEnergy requires finite positions");
+class IPCTKContactEnergy::Evaluation final : public energy::EnergyEvaluation {
+  public:
+    Evaluation(const IPCTKContactEnergy& model, const ConstVecRef& x)
+        : EnergyEvaluation(model, x), impl(*model.impl_), V(vertex_rows(x)) {}
+
+    SpMat pattern() const;
+    double assemble(Vec* gradient, SpMat* hessian, bool project) const;
+
+  private:
+    const ipc::NormalCollisions& collisions() const {
+        if (!active_)
+            active_.emplace(impl.collisions(V));
+        return *active_;
     }
-    const ipc::NormalCollisions active = impl_->collisions(vertex_rows(x));
+
+    energy::EnergyValues values(bool gradient, bool hessian, bool project) const {
+        energy::EnergyValues result{0., std::nullopt, std::nullopt};
+        if (gradient)
+            result.gradient.emplace(num_dofs());
+        if (hessian)
+            result.hessian = checked_hessian_pattern(pattern(), num_dofs());
+        result.value = assemble(gradient ? &*result.gradient : nullptr, hessian ? &*result.hessian : nullptr, project);
+        return result;
+    }
+
+    energy::EnergyValues compute(bool gradient, bool hessian) override {
+        return values(gradient, hessian, false);
+    }
+    energy::EnergyValues compute_projected() override {
+        return values(true, true, true);
+    }
+    double feasible_step_impl(const ConstVecRef& dx) const override;
+
+    const Impl& impl;
+    const Eigen::MatrixXd V;
+    mutable std::optional<ipc::NormalCollisions> active_;
+};
+
+std::shared_ptr<energy::EnergyEvaluation> IPCTKContactEnergy::make_evaluation(const ConstVecRef& x) const {
+    return std::make_shared<Evaluation>(*this, x);
+}
+
+SpMat IPCTKContactEnergy::hessian_pattern_at(const ConstVecRef& x) const {
+    return Evaluation(*this, x).pattern();
+}
+
+double IPCTKContactEnergy::eval_values(const ConstVecRef& x, Vec* g, SpMat* H) const {
+    return Evaluation(*this, x).assemble(g, H, false);
+}
+
+SpMat IPCTKContactEnergy::Evaluation::pattern() const {
+    const auto& active = collisions();
     std::vector<Triplet> entries;
     for (std::size_t i = 0; i < active.size(); ++i) {
-        const auto ids = active[i].vertex_ids(impl_->mesh.edges(), impl_->mesh.faces());
+        const auto ids = active[i].vertex_ids(impl.mesh.edges(), impl.mesh.faces());
         const int count = active[i].num_vertices();
         for (int a = 0; a < count; ++a) {
             for (int b = 0; b < count; ++b) {
@@ -291,21 +345,8 @@ SpMat IPCTKContactEnergy::hessian_pattern_at(const ConstVecRef& x) const {
     return pattern;
 }
 
-double IPCTKContactEnergy::eval_values(const ConstVecRef& x, Vec* g, SpMat* H) const {
-    return assemble_values(x, g, H, false);
-}
-energy::EnergyValues IPCTKContactEnergy::eval_projected_values(const ConstVecRef& x, energy::EnergyEvaluation&) const {
-    energy::EnergyValues result{0., Vec(num_dofs()), make_hessian_pattern(x)};
-    result.value = assemble_values(x, &*result.gradient, &*result.hessian, true);
-    return result;
-}
-double IPCTKContactEnergy::assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian, bool project) const {
-    if (!x.allFinite()) {
-        throw std::invalid_argument("IPCTKContactEnergy requires finite positions");
-    }
-    const Impl& impl = *impl_;
-    const Eigen::MatrixXd V = vertex_rows(x);
-    const ipc::NormalCollisions active = impl.collisions(V);
+double IPCTKContactEnergy::Evaluation::assemble(Vec* gradient, SpMat* hessian, bool project) const {
+    const auto& active = collisions();
     const Eigen::MatrixXi& edges = impl.mesh.edges();
     const Eigen::MatrixXi& faces = impl.mesh.faces();
     const ipc::PSDProjectionMethod projection =
@@ -369,19 +410,15 @@ double IPCTKContactEnergy::assemble_values(const ConstVecRef& x, Vec* gradient, 
     return value;
 }
 
-double IPCTKContactEnergy::feasible_step(const ConstVecRef& x, const ConstVecRef& dx) const {
-    if (!x.allFinite() || !dx.allFinite()) {
-        throw std::invalid_argument("IPCTKContactEnergy requires finite positions and position deltas");
-    }
-    const Impl& impl = *impl_;
-    const Eigen::MatrixXd V0 = vertex_rows(x);
-    if (!(impl.min_squared_distance(impl.collisions(V0), V0) > impl.min_distance * impl.min_distance)) {
+double IPCTKContactEnergy::Evaluation::feasible_step_impl(const ConstVecRef& dx) const {
+    const auto& V0 = V;
+    if (!(impl.min_squared_distance(collisions(), V0) > impl.min_distance * impl.min_distance)) {
         throw std::domain_error("IPCTKContactEnergy: a contact pair is within min_distance");
     }
     if (ipc::has_intersections(impl.mesh, V0)) {
         throw std::domain_error("IPCTKContactEnergy: the surface intersects itself");
     }
-    const Eigen::MatrixXd V1 = vertex_rows(x + dx);
+    const Eigen::MatrixXd V1 = vertex_rows(x_ + dx);
     // The candidates' CCD, as in ipc::compute_collision_free_stepsize, except that
     // every query searches all of [0, 1]. IPC Toolkit narrows each query to the
     // earliest impact found so far by other threads, and Tight-Inclusion's

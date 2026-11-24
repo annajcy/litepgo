@@ -44,6 +44,44 @@ Vec translate_b(Vec x, const Eigen::Vector3d& delta) {
 
 } // namespace
 
+TEST(IPCTKContactEnergy, OneDiscreteSearchPerEvaluationIncludingEmptySets) {
+    for (double height : {0.5, 1.5}) {
+        const auto surface = two_triangles(height);
+        IPCTKContactEnergy model(surface, options(1.));
+        auto ev = model.evaluate(surface.positions);
+        EXPECT_EQ(model.num_contact_searches(), 0u);
+        ev->value();
+        ev->gradient();
+        EXPECT_EQ(ev->hessian().nonZeros(), height < 1 ? 144 : 0);
+        ev->projected_hessian();
+        EXPECT_EQ(model.num_contact_searches(), 1u);
+    }
+}
+
+TEST(IPCTKContactEnergy, InterleavedEvaluationsKeepTheirOwnContacts) {
+    const auto surface = two_triangles(.5);
+    IPCTKContactEnergy model(surface, options(1.));
+    auto near = model.evaluate(surface.positions);
+    auto far = model.evaluate(translate_b(surface.positions, {0., 0., 2.}));
+    EXPECT_GT(near->gradient().norm(), 0.);
+    EXPECT_EQ(far->hessian().nonZeros(), 0);
+    auto h = near->hessian();
+    EXPECT_EQ(model.num_contact_searches(), 2u);
+    EXPECT_EQ(h.nonZeros(), 144);
+    EXPECT_EQ(Eigen::MatrixXd(h), Eigen::MatrixXd(model.evaluate(surface.positions)->hessian()));
+}
+
+TEST(IPCTKContactEnergy, EmptyStaticContactsStillDetectSweptImpact) {
+    const auto surface = two_triangles(2.);
+    IPCTKContactEnergy model(surface, options(1.));
+    auto ev = model.evaluate(surface.positions);
+    EXPECT_EQ(ev->hessian().nonZeros(), 0);
+    const double step = ev->max_feasible_step(translate_b(Vec::Zero(18), {0., 0., -4.}));
+    EXPECT_GT(step, 0.);
+    EXPECT_LE(step, .5);
+    EXPECT_EQ(model.num_contact_searches(), 1u);
+}
+
 TEST(IPCTKContactEnergy, RejectsInvalidConfiguration) {
     const mesh::TriangleMesh surface = two_triangles(0.5);
     EXPECT_THROW(IPCTKContactEnergy(surface, IPCTKContactOptions{}), std::invalid_argument); // dhat unset

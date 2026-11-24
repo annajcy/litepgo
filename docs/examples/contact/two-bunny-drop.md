@@ -106,3 +106,18 @@ Only the display-rate OBJ sequence is kept on disk after export.
 <<< ../../../examples/contact/trajectory_export.py
 
 :::
+
+### Contact search during the first midair impact
+
+Each IPC Toolkit energy evaluation builds the discrete contact set once for its
+vertex positions. The gradient, exact and projected Hessians, and feasibility
+check at the starting position share it. Swept CCD candidates depend on the
+search direction and are built separately.
+
+In a four-thread Release run, the same state at 0.110 s was advanced to 0.125 s
+with 15 fixed 1 ms steps. Over three repeats, the median cumulative wall time
+inside Newton fell from 2.972 s to 1.574 s. Discrete searches during the solves
+fell from 275 to 64. Both versions took 49 Newton iterations and first registered
+cross-body contact at 0.120 s. Timing and search counts exclude observations and
+animation export. Each call to `scene.observe` still performs an independent
+contact snapshot search.

@@ -60,8 +60,9 @@ class IPCTKContactEnergy final : public energy::DynamicPatternEnergy {
         return options_;
     }
 
-    // Diagnostics at x, independent of other evaluations: the number of active
-    // pairs, and the smallest distance among them (+infinity when there are none).
+    // Cumulative discrete contact searches, including standalone diagnostics.
+    std::size_t num_contact_searches() const noexcept;
+    // Independent diagnostics at x. The minimum distance is +infinity for an empty set.
     int num_active_pairs(const ConstVecRef& x) const;
     double min_active_distance(const ConstVecRef& x) const;
     // Full owned snapshot; does not change evaluation results or solver state.
@@ -69,13 +70,11 @@ class IPCTKContactEnergy final : public energy::DynamicPatternEnergy {
 
   private:
     struct Impl;
+    class Evaluation;
+    std::shared_ptr<energy::EnergyEvaluation> make_evaluation(const ConstVecRef& x) const override;
 
     SpMat hessian_pattern_at(const ConstVecRef& x) const override;
     double eval_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian) const override;
-    energy::EnergyValues eval_projected_values(const ConstVecRef& x, energy::EnergyEvaluation&) const override;
-    double assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian, bool project) const;
-    double feasible_step(const ConstVecRef& x, const ConstVecRef& dx) const override;
-
     Vec rest_positions_;
     IPCTKContactOptions options_;
     std::unique_ptr<const Impl> impl_;

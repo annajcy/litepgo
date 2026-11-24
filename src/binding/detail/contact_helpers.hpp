@@ -20,6 +20,8 @@ template <class ContactEnergy, class Options> void bind_backend(nb::module_& m, 
                 "surface"_a, "options"_a, "broad_phase"_a, "pair_weights"_a = nb::none(),
                 "Native IPC self-contact barrier with a required broad phase.");
     } else {
+        cls.def_prop_ro("num_contact_searches", &ContactEnergy::num_contact_searches,
+                        "Cumulative discrete active-set searches, including diagnostics. Excludes swept CCD.");
         cls.def(nb::init<const mesh::TriangleMesh&, Options, std::optional<ContactPairWeights>>(), "surface"_a,
                 "options"_a, "pair_weights"_a = nb::none(),
                 "IPC Toolkit self-contact barrier over surface vertex positions.");
