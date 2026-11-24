@@ -71,6 +71,7 @@ last digits on every platform.
 | Plasticity | [`hex_q1_plastic_twist`](examples/plasticity/hex-q1-plastic-twist.md) | Q1 plastic rest-state change |
 | Plasticity | [`hex_hermite_plastic_twist`](examples/plasticity/hex-hermite-plastic-twist.md) | C1 plastic fields and sampled Hermite output |
 | Plasticity | [`shell_plastic_field`](examples/plasticity/shell-plastic-field.md) | Incompatible per-face natural geometry |
+| Contact | [`hanging_bunny_shell`](examples/contact/hanging-bunny-shell.md) | Gravity-driven cloth draping with pinned ear tips and IPC self-contact |
 | Contact | [`two_bunny_drop`](examples/contact/two-bunny-drop.md) | Implicit Euler impact, rebound, and midair contact with OBJ and Alembic output |
 | Contact | [`tet_p1_box_stack`](examples/contact/tet-p1-box-stack.md) | Boundary mapping, native IPC, and changing sparsity |
 | Contact | [`tet_p1_plate_compression`](examples/contact/tet-p1-plate-compression.md) | Elasticity, IPC self-contact, and two one-sided plate penalties |

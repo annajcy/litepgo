@@ -9,6 +9,7 @@ All commands run from the repository root after [configuring the release build](
 
 ## Examples
 
+- [Hanging bunny shell](./hanging-bunny-shell.md). A thin cloth shell hangs from two pinned ears and folds under gravity.
 - [Two elastic bunnies in free fall](./two-bunny-drop.md). A ground rebound followed by midair IPC contact.
 - [Pressed tet box stack](./tet-p1-box-stack.md). Boundary mapping, native IPC, and changing sparsity.
 - [Compression between penalty plates](./tet-p1-plate-compression.md). Elasticity, IPC self-contact, and two one-sided plate penalties.

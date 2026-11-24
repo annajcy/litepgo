@@ -160,6 +160,7 @@ export default defineConfig({
           { text: 'Differential shell growth', link: '/examples/plasticity/shell-plastic-field' }
         ] },
         { text: 'Contact', link: '/examples/contact/', collapsed: true, items: [
+          { text: 'Hanging bunny shell', link: '/examples/contact/hanging-bunny-shell' },
           { text: 'Two elastic bunnies in free fall', link: '/examples/contact/two-bunny-drop' },
           { text: 'Pressed tet box stack', link: '/examples/contact/tet-p1-box-stack' },
           { text: 'Compression between penalty plates', link: '/examples/contact/tet-p1-plate-compression' },
