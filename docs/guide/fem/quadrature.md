@@ -35,9 +35,9 @@ come from the particular rule.
 
 ## Supported rules
 
-Use `GaussLegendre1D<n>` in C++ and `fem.GaussLegendre1D[n]` in Python;
-2D/3D names follow the same convention. Both APIs currently support `n=2`
-and `n=4`.
+Use `GaussLegendre1D<n>` in C++ and `fem.GaussLegendre1D[n]` in Python
+with 2, 3, or 4 points. The C++ tensor-product rules accept the same orders.
+Python registers the 2D and 3D rules with 2 or 4 points per axis.
 
 | Rule | Reference domain | Total points | Weight sum | Polynomial exactness |
 | --- | --- | --- | --- | --- |
@@ -64,6 +64,14 @@ $$
 It integrates every polynomial of degree at most three exactly. For example,
 $\sum_qw_qx_q^2=1/3$.
 
+The three-point rule is exact through degree five. Its ordered points and
+corresponding weights on $[0,1]$ are
+
+$$
+x=\tfrac12(1-\sqrt{3/5},\ 1,\ 1+\sqrt{3/5})^T,\qquad
+w=(5/18,\ 4/9,\ 5/18)^T.
+$$
+
 For the four-point rule, define
 
 $$
@@ -83,13 +91,13 @@ w_a=\frac{18-\sqrt{30}}{72},\quad
 w_b=\frac{18+\sqrt{30}}{72}.
 $$
 
-This rule is exact through degree seven. Both built-in rules have increasing
+This rule is exact through degree seven. All three rules have increasing
 interior points and positive weights whose sum is one.
 
 ## Tensor products
 
 `GaussLegendre2D<n>` and `GaussLegendre3D<n>` directly form Cartesian
-products of `GaussLegendre1D<n>`, with `n` equal to 2 or 4.
+products of `GaussLegendre1D<n>`.
 Each class constructs its points and product weights with nested loops.
 For 1D points $x_i$ and weights $w_i$:
 

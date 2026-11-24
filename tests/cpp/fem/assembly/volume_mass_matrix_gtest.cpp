@@ -1,5 +1,6 @@
 #include "litepgo/fem/assembly/volume_mass_matrix.hpp"
 
+#include <array>
 #include <gtest/gtest.h>
 
 namespace litepgo::fem::test {
@@ -41,8 +42,13 @@ TEST(TetP1MassMatrix, CallbackSamplesPhysicalPositionAndCellIndex) {
     Vec X(15);
     X << 5, 0, 0, 6, 0, 0, 5, 1, 0, 5, 0, 1, 5, 0, -1;
     const mesh::TetMesh mesh{X, mesh::TetTopology(5, {{0, 1, 2, 3}, {0, 2, 1, 4}})};
-    const SpMat M = assemble_volume_mass_matrix(
-        mesh, TetP1Basis{}, [](int cell, const Eigen::Vector3d& X) { return 2. + cell + (X.x() - 5.); });
+    std::array<int, 2> samples{};
+    const SpMat M = assemble_volume_mass_matrix(mesh, TetP1Basis{}, [&](int cell, const Eigen::Vector3d& X) {
+        ++samples.at(cell);
+        return 2. + cell + (X.x() - 5.);
+    });
+    EXPECT_EQ(samples[0], 18);
+    EXPECT_EQ(samples[1], 18);
     // At the shared x=6 vertex each tetrahedron integrates (2 + cell + r) * r^2.
     EXPECT_NEAR(M.coeff(3, 3), 5. / 60. + 2. / 120., 1e-14);
     // The last vertices are on separate cells. Their basis functions differ from r.

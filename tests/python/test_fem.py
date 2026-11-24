@@ -129,6 +129,7 @@ def test_coefficient_info_samples_reconstruct_polynomials(basis, dim, hermite):
         (fem.TetCentroidQuadrature, 3, 1 / 6),
         (fem.TriangleCentroidQuadrature, 2, 1 / 2),
         (fem.GaussLegendre1D[2], 1, 1.0),
+        (fem.GaussLegendre1D[3], 1, 1.0),
         (fem.GaussLegendre1D[4], 1, 1.0),
         (fem.GaussLegendre2D[2], 2, 1.0),
         (fem.GaussLegendre2D[4], 2, 1.0),
@@ -148,7 +149,7 @@ def test_quadrature_weights(quadrature, dim, volume):
     assert quadrature.weights().sum() == pytest.approx(volume)
 
 
-@pytest.mark.parametrize("num_points", [2, 4])
+@pytest.mark.parametrize("num_points", [2, 3, 4])
 def test_gauss_legendre_1d_integrates_polynomials(num_points):
     assert "GaussLegendre1D" in fem.__all__
     Q = fem.GaussLegendre1D[num_points]
@@ -161,7 +162,7 @@ def test_gauss_legendre_1d_integrates_polynomials(num_points):
     for degree in range(2 * num_points):
         assert weights @ points**degree == pytest.approx(1 / (degree + 1), rel=0, abs=1e-14)
     with pytest.raises(TypeError, match=r"available: .*GaussLegendre1D\[2\]"):
-        fem.GaussLegendre1D[3]
+        fem.GaussLegendre1D[5]
 
 
 def test_fields():

@@ -52,7 +52,7 @@ TetCentroid: points=1, integral=0.166667, verified=1
 The programs compare results with the analytic values before printing;
 native checks remain active in Release builds. Gauss template arguments
 specify points per axis: the three cases above use 2, 4, and 8 points in
-total. The available Gauss instantiations use 2 or 4 points per axis.
+total.
 
 ## Run and inspect
 

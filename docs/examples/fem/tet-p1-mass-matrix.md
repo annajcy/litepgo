@@ -28,9 +28,12 @@ M_{ij}^{(e)}
 = \frac{\rho V_e}{20}(1+\delta_{ij}) I_3.
 $$
 
-A density field is sampled inside the integral. The quadrature rule
-integrates cubic polynomials exactly, including the product
-$\rho(X)N_iN_j$ for affine density.
+Assembly samples `density(cell, X)` at 18 points per tetrahedron using a
+$3\times3\times2$ Gauss–Legendre rule on the unit cube. The Duffy map
+$(r,b,c)\mapsto(r,(1-r)b,(1-r)(1-b)c)$ contributes the Jacobian factor
+$(1-r)^2(1-b)$. For affine density, $\rho(X)N_iN_j$ is at most cubic.
+After the change of variables, the degrees along the three cube axes are
+at most 5, 4, and 3, respectively, so this rule integrates each entry exactly.
 
 Entries shared by adjacent tetrahedra add together. Compute kinetic energy as
 $\tfrac12 v^\mathsf{T} M v$. In the example the reference tetrahedron has

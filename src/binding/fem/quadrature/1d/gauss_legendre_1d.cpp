@@ -18,6 +18,7 @@ template <int N> void bind_gauss_legendre_1d(nb::module_& m) {
 
 void bind_fem_quadrature_1d_gauss_legendre_1d(nb::module_& m) {
     bind_gauss_legendre_1d<2>(m);
+    bind_gauss_legendre_1d<3>(m);
     bind_gauss_legendre_1d<4>(m);
 }
 } // namespace litepgo::fem::binding

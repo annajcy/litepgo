@@ -25,6 +25,23 @@ template <> class GaussLegendre1D<2> final {
     }
 };
 
+// Three-point Gauss-Legendre rule on [0,1], exact through degree 5.
+template <> class GaussLegendre1D<3> final {
+  public:
+    static constexpr int num_points = 3;
+
+    static const Eigen::Vector3d& points() {
+        static const double offset = 0.5 * std::sqrt(3.0 / 5.0);
+        static const Eigen::Vector3d result{0.5 - offset, 0.5, 0.5 + offset};
+        return result;
+    }
+
+    static const Eigen::Vector3d& weights() {
+        static const Eigen::Vector3d result{5.0 / 18.0, 4.0 / 9.0, 5.0 / 18.0};
+        return result;
+    }
+};
+
 // Four-point Gauss-Legendre rule on [0,1], exact through degree 7.
 template <> class GaussLegendre1D<4> final {
   public:

@@ -23,7 +23,7 @@ struct TetMassPoint {
 
 const auto& tet_mass_points() {
     static const auto points = [] {
-        using Rule = GaussLegendre1D<4>;
+        using Rule = GaussLegendre1D<3>;
         using LastAxisRule = GaussLegendre1D<2>;
         std::array<TetMassPoint, Rule::num_points * Rule::num_points * LastAxisRule::num_points> result;
         int q = 0;
