@@ -13,30 +13,33 @@ ROOT = Path(__file__).resolve().parents[2]
 HEIGHT = 0.12              # metres, y up
 DENSITY = 1000.0           # kg/m^3
 YOUNG, POISSON = 100_000.0, 0.35
-GROUND_STIFFNESS = 20_000.0  # N/m per surface vertex
+GROUND_STIFFNESS = 1_000.0  # N/m per surface vertex
 BARRIER_PRESSURE = 100_000.0  # Pa (area-weighted physical IPC barrier)
 DHAT = 0.001               # m
 FPS = 200                  # simulation-time samples per second
 
 
-def place_bunnies(path, clearance, gap):
-    bunny = mesh.read_veg(path)
-    if not isinstance(bunny, mesh.TetMesh) or bunny.topology.num_cells == 0:
-        raise ValueError("Expected a nonempty tetrahedral bunny mesh")
-    X = bunny.positions
-    X -= X.min(axis=0)
-    X *= HEIGHT / np.ptp(X[:, 1])
-    lower = mesh.TetMesh(X + [0., clearance, 0.], bunny.topology)
-    upper = mesh.TetMesh(X + [0., clearance + HEIGHT + gap, 0.], bunny.topology)
-    return mesh.merge_meshes([lower, upper])
+def place_bunnies(volume_path, surface_path, clearance, gap):
+    cage = mesh.read_veg(volume_path)
+    skin = mesh.read_obj(surface_path)
+    if not isinstance(cage, mesh.TetMesh) or cage.topology.num_cells == 0:
+        raise ValueError("Expected a nonempty tetrahedral cage")
+    # The cage and original OBJ share one rest frame. Measure placement on the visible skin.
+    origin = skin.positions.min(axis=0)
+    scale = HEIGHT / np.ptp(skin.positions[:, 1])
+
+    def place_pair(template, mesh_type):
+        points = scale * (template.positions - origin)
+        lower = mesh_type(points + [0., clearance, 0.], template.topology)
+        upper = mesh_type(points + [0., clearance + HEIGHT + gap, 0.], template.topology)
+        return mesh.merge_meshes([lower, upper])
+
+    return place_pair(cage, mesh.TetMesh), place_pair(skin, mesh.TriangleMesh)
 
 
-def elastic_energy(volume):
+def elastic_energy(dofs, geometry):
     basis = fem.TetP1Basis
-    dofs = dof.VertexDofMap(volume.topology, 3)
-    X = volume.positions.ravel()
-    count = volume.topology.num_cells
-    geometry = [fem.InterpolatedResponse[basis](dofs.gather(i, X)) for i in range(count)]
+    count = len(geometry)
     lam = YOUNG * POISSON / ((1 + POISSON) * (1 - 2 * POISSON))
     mu = YOUNG / (2 * (1 + POISSON))
     lame = energy.ConstantResponse(3, np.array([lam, mu]))
@@ -60,7 +63,7 @@ class Sample:
 
 
 class Scene:
-    def __init__(self, merged):
+    def __init__(self, merged, skins):
         volume = merged.mesh
         self.mass = fem.assemble_volume_mass_matrix(volume, basis=fem.TetP1Basis,
                                                    density=lambda cell, X: DENSITY)
@@ -71,25 +74,32 @@ class Scene:
         acceleration = np.tile([0., -9.81, 0.], len(self.weights))
         gravity = energy.QuadraticEnergy(csc_matrix(self.mass.shape), -(self.mass @ acceleration))
 
-        boundary = mesh.extract_surface_with_vertices(volume)
-        self.vertices = boundary.vertices
-        self.rest = boundary.mesh.positions
-        self.topology = boundary.mesh.topology
-        self.body = np.searchsorted(merged.vertex_offsets[1:], self.vertices, side="right")
-        W = dof.build_vertex_displacement_map(self.vertices, self.mass.shape[0])
+        basis = fem.TetP1Basis
+        X = volume.positions
+        dofs = dof.VertexDofMap(volume.topology, 3)
+        geometry = [fem.InterpolatedResponse[basis](X[cell]) for cell in volume.cells]
+        self.rest = skins.mesh.positions
+        self.topology = skins.mesh.topology
+        self.body = np.repeat([0, 1], np.diff(skins.vertex_offsets))
+
+        embedding = fem.ElementLocator[basis](geometry).locate(self.rest)
+        if not np.array_equal(embedding.element_ids >= merged.cell_offsets[1], self.body):
+            raise ValueError("Each surface vertex must embed in its own body's cage")
+        self.W = fem.build_point_displacement_map[basis](embedding, dofs, geometry)
+        np.testing.assert_allclose(self.W @ X.ravel(), self.rest.ravel(), atol=1e-10, rtol=0)
         options = contact.IPCTKContactOptions(dhat=DHAT, use_area_weighting=True, use_physical_barrier=True)
-        self.ipc = contact.IPCTKContactEnergy(boundary.mesh, options)
+        self.ipc = contact.IPCTKContactEnergy(skins.mesh, options)
         self.ground = contact.PlanePenaltyEnergy(len(self.rest), axis=1, height=0., stiffness=GROUND_STIFFNESS)
         # Ground and IPC take absolute boundary positions, x_surface = X_surface + W u.
         self.potential = energy.WeightedSumEnergy([
-            (elastic_energy(volume), 1.), (gravity, 1.),
-            (energy.AffineMappedEnergy(self.ground, W, self.rest.ravel()), 1.),
-            (energy.AffineMappedEnergy(self.ipc, W, self.rest.ravel()), BARRIER_PRESSURE),
+            (elastic_energy(dofs, geometry), 1.), (gravity, 1.),
+            (energy.AffineMappedEnergy(self.ground, self.W, self.rest.ravel()), 1.),
+            (energy.AffineMappedEnergy(self.ipc, self.W, self.rest.ravel()), BARRIER_PRESSURE),
         ])
 
     def observe(self, state, time):
         displacement = state.u.reshape(-1, 3)
-        x = self.rest + displacement[self.vertices]
+        x = self.rest + (self.W @ displacement.ravel()).reshape(-1, 3)
         ground_fy = -self.ground.evaluate(x.ravel()).gradient()[1::3]
         snap = self.ipc.contact_snapshot(x.ravel())
         # A merged IPC record can include up to four vertices, with -1 padding.
@@ -143,7 +153,7 @@ def run(args):
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()):
         raise ValueError(f"Choose an empty output directory: {output}")
-    scene = Scene(place_bunnies(args.input, args.clearance, args.gap))
+    scene = Scene(*place_bunnies(args.input, args.surface, args.clearance, args.gap))
     stepper = solver.ImplicitEuler(scene.mass)
     zeros = np.zeros(scene.mass.shape[0])
     state = solver.DynamicState(zeros, zeros)
@@ -180,12 +190,13 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=ROOT / "assets/bunny-coarse-tet.veg")
-    parser.add_argument("--output", type=Path, default=ROOT / "output/python/two_bunny_drop")
+    parser.add_argument("--input", type=Path, default=ROOT / "assets/bunny-embedding-tet.veg")
+    parser.add_argument("--surface", type=Path, default=ROOT / "assets/bunny.obj")
+    parser.add_argument("--output", type=Path, default=ROOT / "output/python/two_bunny_drop_embedded")
     parser.add_argument("--clearance", type=float, default=.03, help="Initial lower bunny to floor distance (m)")
     parser.add_argument("--gap", type=float, default=.05, help="Initial vertical gap between bunnies (m)")
-    parser.add_argument("--dt", type=float, default=.0005)
-    parser.add_argument("--duration", type=float, default=.18)
+    parser.add_argument("--dt", type=float, default=.00025)
+    parser.add_argument("--duration", type=float, default=.36)
     args = parser.parse_args()
     if not all(np.isfinite(v) and v > 0 for v in (args.dt, args.duration, args.clearance, args.gap)):
         parser.error("dt, duration, clearance and gap must be finite and positive")
