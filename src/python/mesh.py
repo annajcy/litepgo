@@ -58,3 +58,7 @@ __all__ = ["merge_meshes", "split_connected_components", "ExtractedSurface", "ex
     "has_self_intersections",
     "isotropic_remesh",
 ]
+
+if has_alembic:
+    AlembicMeshWriter = _native.AlembicMeshWriter
+    __all__.append("AlembicMeshWriter")

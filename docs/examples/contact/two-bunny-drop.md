@@ -100,7 +100,7 @@ three active cross-body records appear at 0.120 s (Alembic sample 120, OBJ frame
 
 ::: details Shared trajectory exporter
 
-Intermediate OBJ samples are staged temporarily while packing the full-rate Alembic archive.
+Every solved surface is streamed directly into the Alembic archive. Only display-rate OBJ frames are written.
 Only the display-rate OBJ sequence is kept on disk after export.
 
 <<< ../../../examples/contact/trajectory_export.py

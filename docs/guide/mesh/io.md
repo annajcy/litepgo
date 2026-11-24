@@ -28,7 +28,7 @@ vertex IDs, needed for displacement maps without point-location roundoff.
 | OBJ | `read_obj`, `write_obj` | Triangle surface geometry |
 | VEG | `read_veg`, `write_veg` | Text TET/CUBIC volume geometry; relative `*INCLUDE` with cycle detection |
 | MSH | `read_msh`, `write_msh` | Optional Gmsh backend; homogeneous tet4/hex8; ASCII MSH 4.1 output |
-| ABC | `write_abc_from_objs` | Optional Alembic Ogawa cache for a triangle mesh with fixed connectivity |
+| ABC | `AlembicMeshWriter`, `write_abc_from_objs` | Optional Alembic Ogawa cache for a triangle mesh with fixed connectivity |
 
 C++ I/O headers are `litepgo/mesh/io/obj.hpp`, `veg.hpp`, and optional `msh.hpp`.
 Link `litepgo::mesh`, and `litepgo::mesh_gmsh` for MSH. Python exposes
@@ -56,6 +56,18 @@ vertex numbering and identical face indices in the same order. The first
 frame supplies the topology and later frames update positions. The cache
 stores float32 XYZ positions in the OBJ coordinate system, with faces wound
 according to Alembic convention. A failed export preserves an existing destination.
+
+For a running simulation, append an `(N, 3)` position array for each sample.
+The writer publishes the archive on successful close. Exiting the context with
+an exception discards the unfinished file. If publishing a finalized archive
+fails, the filesystem error identifies the staging file for recovery.
+
+```python
+with mesh.AlembicMeshWriter("surface.abc", surface.topology, fps=1 / dt) as writer:
+    writer.append(surface.positions)
+    for positions in accepted_positions:
+        writer.append(positions)
+```
 
 ## Geometry limitations and write behavior
 

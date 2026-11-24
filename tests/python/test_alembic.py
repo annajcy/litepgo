@@ -31,3 +31,30 @@ def test_write_abc_from_objs(tmp_path):
     assert set(tmp_path.iterdir()) == {first, second, output}
     mesh.write_abc_from_objs(output, [first], fps=24)
     assert output.read_bytes() != original
+
+
+@pytest.mark.skipif(not mesh.has_alembic, reason="Alembic support required")
+def test_stream_publish_and_abort(tmp_path):
+    import numpy as np
+    x = np.eye(3)
+    topology = mesh.TriangleMesh(x, np.array([[0, 1, 2]], dtype=np.int32)).topology
+    path = tmp_path / "motion.abc"
+    with mesh.AlembicMeshWriter(path, topology, fps=5) as writer:
+        writer.append(x)
+        writer.append(x + 1.)
+        assert not path.exists()
+    original = path.read_bytes()
+    assert original.startswith(b"Ogawa")
+    with pytest.raises(ValueError, match="sample"):
+        with mesh.AlembicMeshWriter(path, topology, fps=5) as writer:
+            writer.append(x)
+            writer.append(x[:2])
+    assert path.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [path]
+    # Publishing over a directory fails after finalization. The staging archive survives.
+    target = tmp_path / "occupied"
+    target.mkdir()
+    with pytest.raises((RuntimeError, OSError)):
+        with mesh.AlembicMeshWriter(target, topology, fps=5) as writer:
+            writer.append(x)
+    assert next(tmp_path.glob(".litepgo-abc-*/archive.abc")).read_bytes().startswith(b"Ogawa")
