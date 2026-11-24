@@ -5,6 +5,7 @@ add_test(NAME TbbThreadLimitExample COMMAND thread_limit)
 
 add_executable(litepgo_solver_tests
     solver/static_equilibrium_response_gtest.cpp
+    solver/inertia_energy_gtest.cpp
     solver/gauss_newton_gtest.cpp
     solver/newton_gtest.cpp
 )

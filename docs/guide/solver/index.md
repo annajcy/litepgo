@@ -45,6 +45,37 @@ an observation Jacobian.
 A small gradient is a stationarity criterion. Check the returned status before
 using a state or parameter vector as a converged result.
 
+## Inertia for an implicit Euler step
+
+For a step of duration $h>0$, let $u_n$ and $v_n$ be the accepted generalized
+displacement and velocity. The trial displacement $u$ uses the same DOF
+ordering as both vectors and the [assembled mass matrix](../fem/index.md).
+Each entry of $v_n$ is the time derivative of the corresponding coefficient
+of $u_n$. In a Hex Hermite element this includes the physical spatial
+derivative slots as well as the vertex values.
+
+The internal C++ class `solver::detail::InertiaEnergy(M, u_n, v_n, h)`
+contributes the inertial potential $E_I$ to the displacement objective.
+
+$$
+r=(u-u_n)-h v_n,\qquad
+E_I(u)=\frac{1}{2h^2}r^T M r,\qquad
+\nabla E_I=\frac{M r}{h^2},\qquad
+\nabla^2 E_I=\frac{M}{h^2}.
+$$
+
+The class owns a snapshot of the step data and scales the sparse mass matrix
+once at construction. Supply a finite symmetric positive-semidefinite mass
+with both triangles stored. Zero-mass modes are allowed. The projected
+Hessian equals the exact sparse Hessian because the mass is positive
+semidefinite. Definiteness is a property of the supplied mass and is
+assumed by this internal term.
+
+For a potential $\Pi_{n+1}$, minimizing $E_I(u)+\Pi_{n+1}(u)$ on the free
+DOFs gives the implicit Euler displacement. After accepting the solution,
+the time integrator computes $v_{n+1}=(u_{n+1}-u_n)/h$. With inertia alone,
+the predictor $u_n+h v_n$ has zero energy and gradient.
+
 ## Choose a sparse backend
 
 The [linalg module](../linalg/index.md) defines `SparseSolver`, the analyze/factorize/solve
