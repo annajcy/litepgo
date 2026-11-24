@@ -96,6 +96,7 @@ void bind_fem_shell_fem_force_fp_response(nanobind::module_& m);
 namespace litepgo::solver::binding {
 void bind_static_equilibrium_response(nanobind::module_& m);
 void bind_gauss_newton(nanobind::module_& m);
+void bind_implicit_euler(nanobind::module_& m);
 void bind_newton(nanobind::module_& m);
 void bind_lbfgs(nanobind::module_& m);
 } // namespace litepgo::solver::binding

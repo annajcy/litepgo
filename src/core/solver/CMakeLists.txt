@@ -1,6 +1,7 @@
 add_library(litepgo_solver STATIC
     detail/inertia_energy.cpp
     gauss_newton.cpp
+    implicit_euler.cpp
     lbfgs.cpp
     line_search/armijo_line_search.cpp
     line_search/monotone_line_search.cpp

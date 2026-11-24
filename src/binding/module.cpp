@@ -103,6 +103,7 @@ NB_MODULE(_core, m) {
     solver.doc() = "Nonlinear solvers (src/core/solver)";
     litepgo::solver::binding::bind_gauss_newton(solver);
     litepgo::solver::binding::bind_newton(solver);
+    litepgo::solver::binding::bind_implicit_euler(solver);
     litepgo::solver::binding::bind_lbfgs(solver);
     litepgo::solver::binding::bind_static_equilibrium_response(solver);
 

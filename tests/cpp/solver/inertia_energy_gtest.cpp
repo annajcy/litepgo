@@ -2,11 +2,10 @@
 
 #include "../testing/finite_difference.hpp"
 #include "litepgo/energy/scalar/quadratic_energy.hpp"
-#include "litepgo/energy/scalar/weighted_sum_energy.hpp"
 #include "litepgo/fem/assembly/volume_mass_matrix.hpp"
 #include "litepgo/linalg/sparse_pattern.hpp"
 #include "litepgo/linalg/sparse_solver/eigen_ldlt.hpp"
-#include "litepgo/solver/newton.hpp"
+#include "litepgo/solver/implicit_euler.hpp"
 
 #include <cmath>
 #include <limits>
@@ -58,21 +57,25 @@ TEST(InertiaEnergy, PreservesSmallVelocityIncrementAtLargeDisplacement) {
     EXPECT_DOUBLE_EQ(inertia.evaluate(u_n)->gradient()[0], -1.);
 }
 
-TEST(InertiaEnergy, ComposesWithSpringInImplicitEulerObjective) {
+TEST(ImplicitEuler, AdvancesUndampedSpringFromAcceptedState) {
     SpMat mass(1, 1), stiffness(1, 1);
     mass.insert(0, 0) = 2.;
     stiffness.insert(0, 0) = 8.;
-    const Vec u_n = Vec::Ones(1), v_n = Vec::Constant(1, 2.);
-    const double dt = 0.25;
-    auto inertia = std::make_shared<InertiaEnergy>(mass, u_n, v_n, dt);
+    ImplicitEuler integrator(mass);
     auto spring = std::make_shared<energy::QuadraticEnergy>(stiffness);
-    energy::WeightedSumEnergy objective({{inertia, 1.}, {spring, 1.}});
+    DynamicState state{Vec::Ones(1), Vec::Constant(1, 2.)};
     linalg::EigenLDLT linear;
-    const auto result =
-        newton_solve(objective, dof::DofReduction(1, {}), u_n, NewtonOptions{}, linear, AbsoluteConvergence(1e-12));
-    ASSERT_EQ(result.status, NewtonStatus::Converged);
-    // u_next = (u_n + dt*v_n) / (1 + dt^2*k/m).
-    EXPECT_NEAR(result.x[0], 1.2, 1e-14);
+    for (double dt : {0.25, 0.25, 0.125}) {
+        const double u = (state.u[0] + dt * state.v[0]) / (1. + dt * dt * 4.);
+        const double v = state.v[0] - dt * 4. * u;
+        auto result = integrator.step(spring, dof::DofReduction(1, {}), state, dt, NewtonOptions{}, linear,
+                                      AbsoluteConvergence(1e-12));
+        ASSERT_EQ(result.newton.status, NewtonStatus::Converged);
+        ASSERT_TRUE(result.next.has_value());
+        EXPECT_NEAR(result.next->u[0], u, 1e-14);
+        EXPECT_NEAR(result.next->v[0], v, 1e-14);
+        state = std::move(*result.next);
+    }
 }
 
 TEST(InertiaEnergy, UsesPhysicalHermiteDerivativeVelocities) {

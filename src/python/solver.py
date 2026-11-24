@@ -44,6 +44,11 @@ newton_solve = _native.newton_solve
 __all__ = ["ConvergenceState", "AbsoluteConvergence", "CombinedConvergence", "NewtonOptions", "NewtonStatus", "NewtonStep", "NewtonResult", "newton_solve"]
 __all__ += ["LineSearchPolicy", "MonotoneLineSearch", "ArmijoLineSearch"]
 
+DynamicState = _native.DynamicState
+ImplicitEuler = _native.ImplicitEuler
+ImplicitEulerStepResult = _native.ImplicitEulerStepResult
+__all__ += ["DynamicState", "ImplicitEuler", "ImplicitEulerStepResult"]
+
 LBFGSOptions = _native.LBFGSOptions
 LBFGSStatus = _native.LBFGSStatus
 LBFGSResult = _native.LBFGSResult

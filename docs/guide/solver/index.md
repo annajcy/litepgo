@@ -64,8 +64,8 @@ E_I(u)=\frac{1}{2h^2}r^T M r,\qquad
 \nabla^2 E_I=\frac{M}{h^2}.
 $$
 
-The class owns a snapshot of the step data and scales the sparse mass matrix
-once at construction. Supply a finite symmetric positive-semidefinite mass
+The integrator owns the full mass matrix and caches its scaling for the most
+recent step size. Each inertia term holds a snapshot of the previous state. Supply a finite symmetric positive-semidefinite mass
 with both triangles stored. Zero-mass modes are allowed. The projected
 Hessian equals the exact sparse Hessian because the mass is positive
 semidefinite. Definiteness is a property of the supplied mass and is
@@ -75,6 +75,55 @@ For a potential $\Pi_{n+1}$, minimizing $E_I(u)+\Pi_{n+1}(u)$ on the free
 DOFs gives the implicit Euler displacement. After accepting the solution,
 the time integrator computes $v_{n+1}=(u_{n+1}-u_n)/h$. With inertia alone,
 the predictor $u_n+h v_n$ has zero energy and gradient.
+
+### Taking one step
+
+In C++, include `<litepgo/solver/implicit_euler.hpp>` and link `litepgo::solver`.
+Construct `solver::ImplicitEuler integrator(M)` once. Pass the full generalized
+state and a potential evaluated at the end-of-step time. Newton starts at the
+accepted displacement and applies the supplied `DofReduction`. Held entries
+keep their displacement and receive zero next velocity. Pass an empty fixed-DOF
+list for a freely moving body.
+
+```cpp
+solver::DynamicState state{u0, v0};
+auto result = integrator.step(potential, fixed, state, dt, options, linear_solver,
+                              solver::AbsoluteConvergence(1e-10));
+if (result.next) {
+    state = std::move(*result.next);
+    t += dt;
+}
+```
+
+Python uses the same state and result types. The following undamped spring
+has $m=2$, $k=8$, $u_0=1$, $v_0=2$, and $h=1/4$. The exact solution of the
+discrete step is $u_1=(u_0+h v_0)/(1+h^2 k/m)=1.2$ and
+$v_1=v_0-h k u_1/m=0.8$.
+
+```python
+import numpy as np
+from scipy.sparse import csc_matrix
+from litepgo import dof, energy, solver
+
+integrator = solver.ImplicitEuler(csc_matrix([[2.]]))
+spring = energy.QuadraticEnergy(csc_matrix([[8.]]))
+state = solver.DynamicState(u=np.array([1.]), v=np.array([2.]))
+result = integrator.step(spring, dof.DofReduction(1, []), state, 0.25,
+                         options=solver.NewtonOptions(),
+                         convergence=solver.AbsoluteConvergence(1e-12))
+assert result.next is not None
+np.testing.assert_allclose(result.next.u, [1.2])
+np.testing.assert_allclose(result.next.v, [0.8])
+```
+
+Python also accepts the Newton keywords `solver=` and `on_iteration=`.
+`result.newton` carries the Newton status, last iterate, and diagnostics.
+Its energy is the incremental objective $E_I+\Pi_{n+1}$. Only
+`NewtonStatus.Converged` produces a next state. On other statuses the input
+state is available for retry and `result.next` is empty. Invalid inputs or
+energy-evaluation exceptions propagate to the caller. Time and loading are
+owned by the caller, who can rebuild a time-dependent potential for a new
+end time after reducing the step size.
 
 ## Choose a sparse backend
 
