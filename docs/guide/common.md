@@ -125,5 +125,8 @@ Include `<litepgo/common/disjoint_set.hpp>` and construct
 `litepgo::common::DisjointSet sets(n)` for integer IDs in `[0, n)`.
 `sets.unite(a, b)` joins the sets containing two IDs. Two IDs belong to the
 same set when their `find` results are equal. Representatives can change
-after a union. Mesh component ordering is defined by the
+after a union. Each ID starts in its own set, and uniting two IDs already in
+the same set leaves membership unchanged. A zero count creates an empty
+structure. A negative count throws `std::invalid_argument`. Either operation
+throws `std::out_of_range` for an ID outside `[0, n)`. Mesh component ordering is defined by the
 [mesh API](mesh/data.md#merging-meshes-and-splitting-connected-components).

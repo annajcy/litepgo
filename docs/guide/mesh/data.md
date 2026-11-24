@@ -25,31 +25,79 @@ its coordinates. In C++, `MeshData<K>` combines a packed xyz vector and
 
 ## Merging meshes and splitting connected components
 
-`mesh.merge_meshes([lower, upper])` accepts a nonempty sequence of triangle,
-tetrahedral, or hexahedral meshes of the same type. It returns a new mesh
-and two integer arrays. For input number `i`, the half-open range
-`vertex_offsets[i]:vertex_offsets[i+1]` contains its vertices in input order.
-`cell_offsets` gives the corresponding cell ranges. An empty input mesh
-contributes an empty range. Each cell keeps its corner order. Coincident
-vertices in separate inputs retain independent global IDs.
+Both operations create meshes with their own geometry and connectivity. All
+indices are zero-based. Python offset and ID properties return independent
+one-dimensional NumPy integer arrays.
 
-`mesh.split_connected_components(m)` returns one part per component. Cells
-are connected through shared vertex IDs, including a single shared corner.
-Each unused vertex forms a one-vertex part with zero cells. A mesh with zero
-vertices produces an empty list. Parts are ordered by their smallest original
-vertex ID. Each part preserves input order for both vertices and cells.
+### `merge_meshes(inputs)`
 
-The following identities relate local and input numbering for a part:
+Pass a nonempty sequence of `TriangleMesh`, `TetMesh`, or `HexMesh` objects
+of one type. The result's `mesh` has that type. It concatenates positions and
+cells in input order, preserves each cell's corner order, and retains distinct
+vertex IDs even when coordinates coincide.
+
+For `n` inputs, both offset arrays have length `n + 1`. They start at zero
+and end at the total number of vertices or cells in the merged mesh.
+
+| Field | Mapping for input mesh `i` |
+| --- | --- |
+| `vertex_offsets` | Local vertex `v` has merged vertex ID `vertex_offsets[i] + v`. |
+| `cell_offsets` | Local cell `c` has merged cell ID `cell_offsets[i] + c`. |
+
+An input owns the half-open range between successive offsets. For example,
+two four-vertex tetrahedra with an empty mesh between them give vertex
+offsets `[0, 4, 4, 8]` and cell offsets `[0, 1, 1, 2]`. Vertex 0 of the
+last input becomes merged vertex 4 and its cell 0 becomes merged cell 1.
+In Python, an empty sequence raises `ValueError` and mixed mesh types raise
+`TypeError`. Individual meshes with zero cells are valid and contribute all
+their vertices, including unused ones.
+
+### `split_connected_components(m)`
+
+Cells belong to the same component if a chain of cells links them through
+shared vertex IDs. One shared corner suffices, including for tetrahedra.
+Geometrically touching cells with disjoint IDs remain separate in the absence
+of such a chain. Each unused vertex forms a one-vertex, zero-cell component.
+A mesh with zero vertices yields an empty list.
+
+The list is ordered by each component's smallest input vertex ID. Inside a
+part, vertices and cells retain their respective input order, with compact
+local numbering starting at zero. Each input vertex and each input cell
+appears exactly once across the parts.
+
+| Field | Meaning |
+| --- | --- |
+| `part.mesh` | A mesh of the input type whose cells index its own local vertices. |
+| `part.vertex_ids[v]` | Vertex ID in `m` corresponding to local vertex `v`. |
+| `part.cell_ids[c]` | Cell ID in `m` corresponding to local cell `c`. |
+
+For example, the two triangles below have interleaved input vertex IDs.
+The component containing vertex 0 comes first even though its cell comes second.
 
 ```python
+points = np.repeat(positions, 2, axis=0)  # positions from the triangle above
+m = mesh.TriangleMesh(points, np.array([[5, 1, 3], [4, 0, 2]], dtype=np.int32))
 part = mesh.split_connected_components(m)[0]
+np.testing.assert_array_equal(part.vertex_ids, [0, 2, 4])
+np.testing.assert_array_equal(part.cell_ids, [1])
+np.testing.assert_array_equal(part.mesh.cells, [[2, 0, 1]])
 np.testing.assert_array_equal(part.mesh.positions, m.positions[part.vertex_ids])
 np.testing.assert_array_equal(part.vertex_ids[part.mesh.cells], m.cells[part.cell_ids])
 ```
 
-Use merge offsets to track the source body even if that body has several
-connected components. After boundary extraction, recover body IDs with
-`np.searchsorted(merged.vertex_offsets[1:], boundary.vertices, side="right")`.
+### Tracking a body through boundary extraction
+
+Merge offsets identify the source input. Split uses topological connectivity, so one input body with two disconnected pieces produces two parts. For a contact
+simulation, keep the merge offsets when the body identity matters. After
+boundary extraction, `boundary.vertices[j]` maps surface vertex `j` to its
+merged volume vertex ID. Looking up that ID in the offsets gives its source
+body, including when empty inputs create repeated offsets.
+
+```python
+merged = mesh.merge_meshes([lower, upper])
+boundary = mesh.extract_surface_with_vertices(merged.mesh)
+surface_body = np.searchsorted(merged.vertex_offsets[1:], boundary.vertices, side="right")
+```
 
 In C++, include `<litepgo/mesh/mesh_components.hpp>` and link `litepgo::mesh`.
 `merge_meshes<K>(inputs)` takes a span of meshes and returns `MergedMesh<K>`.
