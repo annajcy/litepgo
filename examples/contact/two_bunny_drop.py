@@ -9,6 +9,8 @@ from scipy.sparse import csc_matrix
 
 from litepgo import contact, dof, energy, fem, linalg, mesh, solver, tbb_thread_limit
 
+from trajectory_export import TrajectoryExport
+
 ROOT = Path(__file__).resolve().parents[2]
 HEIGHT = 0.12              # metres, y up
 DENSITY = 1000.0           # kg/m^3
@@ -162,10 +164,9 @@ def run(args):
     linear = linalg.AutoSparseSolver()
     convergence = solver.AbsoluteConvergence(1e-3)  # N, maximum free-DOF force residual
 
-    frames = output / "obj"
-    frames.mkdir()
-    paths, samples = [], []
-    with (output / "trajectory.csv").open("w", newline="") as stream:
+    samples = []
+    with TrajectoryExport(output, "bunnies", scene.topology, args.dt, stride) as animation, \
+            (output / "trajectory.csv").open("w", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow([field.name for field in fields(Sample)])
         for i in range(steps + 1):
@@ -178,14 +179,11 @@ def run(args):
             x, sample = scene.observe(state, i * args.dt)
             samples.append(sample)
             writer.writerow(astuple(sample))
+            animation.append(x)
             if i % stride == 0:
-                path = frames / f"bunnies_{len(paths):04d}.obj"
-                mesh.write_obj(path, mesh.TriangleMesh(x, scene.topology))
-                paths.append(path)
                 stream.flush()
-    check_events(samples)
-    mesh.write_abc_from_objs(output / "bunnies.abc", paths, fps=FPS)
-    print(f"Wrote {len(paths)} OBJ frames and {output / 'bunnies.abc'}")
+        check_events(samples)
+    print(f"Wrote {steps + 1} Alembic samples and {steps // stride + 1} OBJ frames to {output}")
 
 
 def main():

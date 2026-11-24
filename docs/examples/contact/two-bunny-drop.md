@@ -17,10 +17,12 @@ The default output is `output/python/two_bunny_drop_embedded/`. Open `bunnies.ab
 as an animated mesh, or import the numbered `obj/bunnies_0000.obj` through
 `obj/bunnies_0400.obj` as a sequence at **200 fps**. Both formats contain the
 two moving surfaces in a single mesh with two disconnected components. The
-floor is the plane $y=0$. Sample 0 is the initial configuration, and sample
-400 is at 2 s. The integrator takes 2,000 steps of 1 ms and writes
-a frame every 5 steps.
-Set the viewer timeline to 200 fps to inspect individual samples. The accompanying `trajectory.csv` records every integration step.
+floor is the plane $y=0$. At the default 1 ms integration step, the Alembic
+archive stores all 2,001 solved poses including the initial configuration.
+Sample 2,000 is at 2 s. The OBJ sequence stores every fifth step, for 401
+poses over the same interval. A viewer set to 200 fps displays every fifth
+Alembic sample. Scrub at 1,000 fps to inspect each solved pose. The CSV
+records every integration step.
 
 Use `--clearance` for the distance from the lower bunny's feet to the floor
 and `--gap` for the vertical gap between the two bodies, both in metres.
@@ -90,8 +92,17 @@ step meeting the corresponding condition.
 | Lower surface clearance at contact | 1.71 mm | 2.25 mm | 2.40 mm |
 
 All three step sizes preserve the event order. In the default run, the first
-three active cross-body records appear at 0.120 s (animation frame 24). The example checks every integration step before writing the Alembic archive.
+three active cross-body records appear at 0.120 s (Alembic sample 120, OBJ frame 24). The example checks every integration step before writing the Alembic archive.
 
 ## Python source
 
 <<< ../../../examples/contact/two_bunny_drop.py
+
+::: details Shared trajectory exporter
+
+Intermediate OBJ samples are staged temporarily while packing the full-rate Alembic archive.
+Only the display-rate OBJ sequence is kept on disk after export.
+
+<<< ../../../examples/contact/trajectory_export.py
+
+:::
