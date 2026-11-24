@@ -116,6 +116,7 @@ export default defineConfig({
           { text: 'Coefficient sampling responses', link: '/examples/fem/sampling-response' },
           { text: 'Hex Hermite mass matrix', link: '/examples/fem/hex-hermite-mass-matrix' },
           { text: 'Hex Q1 mass matrix', link: '/examples/fem/hex-q1-mass-matrix' },
+          { text: 'Triangle shell mass matrix', link: '/examples/fem/shell-mass-matrix' },
           { text: 'Tet P1 mass matrix', link: '/examples/fem/tet-p1-mass-matrix' },
           { text: 'Tet P1 basis and field', link: '/examples/fem/tet-p1-basis' },
           { text: 'Hermite interpolation', link: '/examples/fem/hermite-interpolation' },

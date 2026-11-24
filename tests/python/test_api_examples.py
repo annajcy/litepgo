@@ -24,6 +24,7 @@ def test_thread_limit_example():
     [
         ("fem/assembly", "hex_q1_mass_matrix"),
         ("fem/assembly", "hex_hermite_mass_matrix"),
+        ("fem/assembly", "shell_mass_matrix"),
         ("fem/assembly", "tet_p1_mass_matrix"),
         ("fem/basis", "tet_p1_basis"),
         ("fem/basis", "interpolated_response"),

@@ -77,6 +77,7 @@ The old include paths have no compatibility forwarding headers. Headers under
 | Spatial interpolation | `InterpolatedResponse[Basis]`, fixed coefficients and coordinate derivatives | [Spatial Response](interpolated-response.md) |
 | Reference integration rules | Gauss-Legendre tensor products and simplex centroid rules | [Quadrature](quadrature.md) |
 | Interpolation and integration | Sampling maps, material formulas, quadrature, `VolumetricElement3D` | [Spatial responses and coefficient maps](fields.md) |
+| Shell inertia | `assemble_shell_mass_matrix` with rest thickness and a volumetric density callback | [Triangle shell](../../examples/fem/shell-mass-matrix.md) |
 | Solid inertia | `assemble_volume_mass_matrix` with a physical rest-density callback | [Tet P1](../../examples/fem/tet-p1-mass-matrix.md), [Hex Q1](../../examples/fem/hex-q1-mass-matrix.md), [Hex Hermite](../../examples/fem/hex-hermite-mass-matrix.md) |
 | Solid elasticity | `deformation_gradient_sampling_response`, `NeoHookean`, `VolumetricFemEnergy` | [Volumetric elasticity](volume.md) |
 | Shell elasticity | Mid-edge stencils/forms, `KoiterStVK`, `ShellFemEnergy` | [Shells and natural geometry](shell.md) |

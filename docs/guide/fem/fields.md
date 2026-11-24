@@ -32,7 +32,7 @@ Rest positions are coefficients too: a geometry response uses \(m=3\) and \(C=X\
 
 A constant spatial response uses `AffineResponse(A, value)` with a zero \(m\times d\) matrix `A`. Its coordinate Jacobian is zero. To differentiate a material parameter directly, pass that parameter as the explicit input of the appropriate force response instead.
 
-## Density fields for volume mass
+## Density fields for mass assembly
 
 A density response with three inputs and one output can describe
 $\rho(X)$ in physical rest coordinates. Pass a callable `density(cell, X)`
@@ -41,6 +41,10 @@ to `assemble_volume_mass_matrix` and return the scalar response value at
 select a response for that cell. The [Tet P1](../../examples/fem/tet-p1-mass-matrix.md), [Hex Q1](../../examples/fem/hex-q1-mass-matrix.md), and
 [Hex Hermite](../../examples/fem/hex-hermite-mass-matrix.md) examples use a scalar
 `AffineResponse` and check the resulting mass and kinetic energy.
+
+For a [triangle shell](../../examples/fem/shell-mass-matrix.md),
+`assemble_shell_mass_matrix` samples the same volumetric density on the
+rest midsurface. Pass the uniform rest thickness separately.
 
 ## Fixed coordinates, variable coefficients
 

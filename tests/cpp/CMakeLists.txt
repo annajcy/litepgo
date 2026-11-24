@@ -214,6 +214,8 @@ add_dependencies(litepgo_tests spatial_query point_embedding)
 add_test(NAME SpatialQueryExample COMMAND $<TARGET_FILE:spatial_query>)
 add_test(NAME PointEmbeddingExample COMMAND $<TARGET_FILE:point_embedding>)
 
+add_dependencies(litepgo_tests shell_mass_matrix)
+add_test(NAME ShellMassExample COMMAND shell_mass_matrix)
 add_dependencies(litepgo_tests hex_hermite_mass_matrix)
 add_test(NAME HexHermiteMassExample COMMAND hex_hermite_mass_matrix)
 add_dependencies(litepgo_tests hex_q1_mass_matrix)

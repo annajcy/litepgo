@@ -9,6 +9,7 @@ They use generated reference-element data and write no files.
   spatial Jacobians and exact weighted Hessians.
 - [Hex Hermite mass matrix](hex-hermite-mass-matrix.md). Compute kinetic energy from physical derivative slots on a reference box.
 - [Hex Q1 mass matrix](hex-q1-mass-matrix.md). Integrate kinetic energy on a hexahedron with a varying cross-section.
+- [Triangle shell mass matrix](shell-mass-matrix.md). Integrate a spatial density field over a shell of uniform thickness.
 - [Tet P1 mass matrix](tet-p1-mass-matrix.md). Assemble a consistent mass matrix and check kinetic energy.
 - [Tet P1 basis and field interpolation](tet-p1-basis.md). Evaluate shape functions,
   sample an affine target at vertices, and reconstruct it through a scalar Response.
