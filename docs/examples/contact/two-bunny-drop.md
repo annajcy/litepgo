@@ -15,10 +15,11 @@ python examples/contact/two_bunny_drop.py
 
 The default output is `output/python/two_bunny_drop_embedded/`. Open `bunnies.abc`
 as an animated mesh, or import the numbered `obj/bunnies_0000.obj` through
-`obj/bunnies_0072.obj` as a sequence at **200 fps**. Both formats contain the
+`obj/bunnies_0400.obj` as a sequence at **200 fps**. Both formats contain the
 two moving surfaces in a single mesh with two disconnected components. The
 floor is the plane $y=0$. Sample 0 is the initial configuration, and sample
-72 is at 0.36 s. The integrator takes 20 steps of 0.25 ms between frames.
+400 is at 2 s. The integrator takes 2,000 steps of 1 ms and writes
+a frame every 5 steps.
 Set the viewer timeline to 200 fps to inspect individual samples. The accompanying `trajectory.csv` records every integration step.
 
 Use `--clearance` for the distance from the lower bunny's feet to the floor
@@ -26,7 +27,7 @@ and `--gap` for the vertical gap between the two bodies, both in metres.
 Use a fresh output directory for a second run, for example:
 
 ```sh
-python examples/contact/two_bunny_drop.py --dt 0.000125 --output output/python/two_bunny_drop_fine
+python examples/contact/two_bunny_drop.py --dt 0.00025 --output output/python/two_bunny_drop_fine
 ```
 
 ## Model and coordinates
@@ -59,7 +60,8 @@ upper bunny. Both have density 1000 kg/m³, Young's modulus 100 kPa and
 Poisson ratio 0.35. The example builds the full consistent mass $M$ on the
 merged mesh. Gravity contributes $-(Mg)^T u$ with $g_y=-9.81$ m/s² at every
 vertex. Each [implicit Euler step](../../guide/solver/index.md#taking-one-step)
-advances both bodies together with zero fixed DOFs.
+advances both bodies together with zero fixed DOFs. Newton uses an absolute
+tolerance of 0.001 N on the largest free-DOF force residual.
 
 The plane penalty uses 1,000 N/m per original surface vertex. This stiffness
 is specified per vertex and therefore depends on the surface sampling density.
@@ -79,17 +81,16 @@ the upper bunny is falling. The upper bunny must remain free of ground
 reaction through this collision. Each reported time is the first accepted
 step meeting the corresponding condition.
 
-| Measured quantity | 0.5 ms step | 0.25 ms step |
-| --- | ---: | ---: |
-| First lower ground reaction | 0.07800 s | 0.07825 s |
-| Lift-off | 0.10800 s | 0.10725 s |
-| First cross-body IPC contact | 0.12000 s | 0.11975 s |
-| Lower and upper vertical COM velocities at contact | +0.261, −1.176 m/s | +0.295, −1.175 m/s |
-| Lower surface clearance at contact | 2.25 mm | 2.40 mm |
+| Measured quantity | 1 ms (default) | 0.5 ms step | 0.25 ms step |
+| --- | ---: | ---: | ---: |
+| First lower ground reaction | 0.07800 s | 0.07800 s | 0.07825 s |
+| Lift-off | 0.11000 s | 0.10800 s | 0.10725 s |
+| First cross-body IPC contact | 0.12000 s | 0.12000 s | 0.11975 s |
+| Lower and upper vertical COM velocities at contact | +0.209, −1.177 m/s | +0.261, −1.176 m/s | +0.295, −1.175 m/s |
+| Lower surface clearance at contact | 1.71 mm | 2.25 mm | 2.40 mm |
 
-Both step sizes preserve the event order. In the default run, seven active
-cross-body records first appear at 0.11975 s, between animation frames 23
-and 24. The example checks every integration step before writing the Alembic archive.
+All three step sizes preserve the event order. In the default run, the first
+three active cross-body records appear at 0.120 s (animation frame 24). The example checks every integration step before writing the Alembic archive.
 
 ## Python source
 

@@ -160,7 +160,7 @@ def run(args):
     fixed = dof.DofReduction(zeros.size, [])
     options = solver.NewtonOptions(max_iterations=80)
     linear = linalg.AutoSparseSolver()
-    convergence = solver.AbsoluteConvergence(1e-6)
+    convergence = solver.AbsoluteConvergence(1e-3)  # N, maximum free-DOF force residual
 
     frames = output / "obj"
     frames.mkdir()
@@ -195,8 +195,8 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "output/python/two_bunny_drop_embedded")
     parser.add_argument("--clearance", type=float, default=.03, help="Initial lower bunny to floor distance (m)")
     parser.add_argument("--gap", type=float, default=.05, help="Initial vertical gap between bunnies (m)")
-    parser.add_argument("--dt", type=float, default=.00025)
-    parser.add_argument("--duration", type=float, default=.36)
+    parser.add_argument("--dt", type=float, default=.001)
+    parser.add_argument("--duration", type=float, default=2.0)
     args = parser.parse_args()
     if not all(np.isfinite(v) and v > 0 for v in (args.dt, args.duration, args.clearance, args.gap)):
         parser.error("dt, duration, clearance and gap must be finite and positive")
