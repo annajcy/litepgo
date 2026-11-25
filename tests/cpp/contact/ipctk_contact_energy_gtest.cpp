@@ -82,6 +82,17 @@ TEST(IPCTKContactEnergy, EmptyStaticContactsStillDetectSweptImpact) {
     EXPECT_EQ(model.num_contact_searches(), 1u);
 }
 
+TEST(IPCTKContactEnergy, LongSweepFindsImpactBeyondFirstProbe) {
+    const auto surface = two_triangles(2.);
+    IPCTKContactEnergy model(surface, options(.1, .05));
+    const auto evaluation = model.evaluate(surface.positions);
+    const Vec down = translate_b(Vec::Zero(18), {0., 0., -1000.});
+    const double step = evaluation->max_feasible_step(down);
+    EXPECT_GT(step, 0.);
+    EXPECT_LE(step, (2. - .05) / 1000.);
+    EXPECT_EQ(evaluation->max_feasible_step(-down), 1.);
+}
+
 TEST(IPCTKContactEnergy, RejectsInvalidConfiguration) {
     const mesh::TriangleMesh surface = two_triangles(0.5);
     EXPECT_THROW(IPCTKContactEnergy(surface, IPCTKContactOptions{}), std::invalid_argument); // dhat unset

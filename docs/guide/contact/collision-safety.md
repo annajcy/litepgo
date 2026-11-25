@@ -66,8 +66,13 @@ collision-freedom certificate or a force/pressure output.
 
 `IPCTKContactEnergy` / `IPCTKContactOptions` are separate optional bindings,
 enabled with `LITEPGO_WITH_IPC_TOOLKIT=ON` and linked in C++ with
-`litepgo::contact_ipctk`. They use the Toolkit's CCD behavior rather
-than native ACCD. Native derivatives contain a vendored subset of analytical
+`litepgo::contact_ipctk`. The Toolkit backend tests edge–edge and face–vertex pairs during swept
+BVH traversal, discarding zero-weight pairs before narrow phase and reducing
+the remaining times of impact across workers. When a vertex coordinate moves
+farther than the largest current bounding-box extent, both the BVH and
+Tight-Inclusion CCD first test a prefix spanning at most one activation width.
+A clear prefix is doubled from the original start until the full motion is
+clear or CCD supplies a conservative bound, rescaled to the original step. Native derivatives contain a vendored subset of analytical
 IPC routines with their own retained license; native feature selection remains
 independent. Floating-point predicates/ACCD have numerical limits at extreme
 scales, grazing contact, and degeneracy. No exact-arithmetic robustness, friction,

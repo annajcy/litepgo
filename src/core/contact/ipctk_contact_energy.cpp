@@ -1,6 +1,7 @@
 #include "litepgo/contact/ipctk_contact_energy.hpp"
 #include "litepgo/contact/detail/pair_weights.hpp"
 
+#include <ipc/broad_phase/lbvh.hpp>
 #include <ipc/candidates/candidates.hpp>
 #include <ipc/ccd/tight_inclusion_ccd.hpp>
 #include <ipc/collision_mesh.hpp>
@@ -9,7 +10,7 @@
 #include <ipc/potentials/barrier_potential.hpp>
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
-#include <tbb/parallel_reduce.h>
+#include <tbb/enumerable_thread_specific.h>
 
 #include <algorithm>
 #include <array>
@@ -77,6 +78,54 @@ Eigen::MatrixXi face_rows(const mesh::TriangleTopology& topology) {
     return faces;
 }
 
+// Consume surface pairs as the BVH visits them. Returning false after the visit
+// keeps IPC from also appending the pair to a thread-local candidate vector.
+class SweptSurfaceCCD final : public ipc::LBVH {
+  public:
+    SweptSurfaceCCD(const ipc::CollisionMesh& mesh, const detail::PairWeights& weights,
+                    const Eigen::MatrixXd& start, const Eigen::MatrixXd& end,
+                    const ipc::TightInclusionCCD& ccd, double min_distance)
+        : mesh_(mesh), weights_(weights), start_(start), end_(end), ccd_(ccd), min_distance_(min_distance) {}
+
+    void visit(const ipc::CollisionStencil& candidate) const {
+        double toi = 1.0;
+        if (candidate.ccd(candidate.dof(start_, mesh_.edges(), mesh_.faces()),
+                          candidate.dof(end_, mesh_.edges(), mesh_.faces()), toi, min_distance_, 1.0, ccd_)) {
+            double& best = earliest_.local();
+            best = std::min(best, toi);
+        }
+    }
+
+    double earliest() const {
+        double result = 1.0;
+        for (const double toi : earliest_)
+            result = std::min(result, toi);
+        return std::clamp(result, 0.0, 1.0);
+    }
+
+  private:
+    bool can_edges_collide(size_t a, size_t b) const override {
+        const auto ea = static_cast<ipc::index_t>(a), eb = static_cast<ipc::index_t>(b);
+        if (weights_.edge_edge(ea, eb) > 0 && ipc::LBVH::can_edges_collide(a, b))
+            visit(ipc::EdgeEdgeCandidate(ea, eb));
+        return false;
+    }
+    bool can_face_vertex_collide(size_t f, size_t v) const override {
+        const auto face = static_cast<ipc::index_t>(f), vertex = static_cast<ipc::index_t>(v);
+        if (weights_.vertex_face(vertex, face) > 0 && ipc::LBVH::can_face_vertex_collide(f, v))
+            visit(ipc::FaceVertexCandidate(face, vertex));
+        return false;
+    }
+
+    const ipc::CollisionMesh& mesh_;
+    const detail::PairWeights& weights_;
+    const Eigen::MatrixXd& start_;
+    const Eigen::MatrixXd& end_;
+    const ipc::TightInclusionCCD& ccd_;
+    double min_distance_;
+    mutable tbb::enumerable_thread_specific<double> earliest_{[] { return 1.0; }};
+};
+
 // Adds block (3a.., 3b..) of a pair's local Hessian into the stored entries of
 // vertex block (va, vb). The pattern stores whole 3x3 blocks, so each column of
 // the block holds three consecutive rows.
@@ -127,18 +176,6 @@ struct IPCTKContactEnergy::Impl {
     }
     double multiplier(const ipc::EdgeEdgeCandidate& p) const {
         return pair_weights.edge_edge(p.edge0_id, p.edge1_id);
-    }
-
-    void filter(ipc::Candidates& candidates) const {
-        if (!pair_weights.configured())
-            return;
-        const auto remove_zero = [&](auto& list) {
-            std::erase_if(list, [&](const auto& p) { return multiplier(p) == 0; });
-        };
-        remove_zero(candidates.vv_candidates);
-        remove_zero(candidates.ev_candidates);
-        remove_zero(candidates.fv_candidates);
-        remove_zero(candidates.ee_candidates);
     }
 
     ipc::NormalCollisions collisions(const Eigen::MatrixXd& V) const {
@@ -419,30 +456,32 @@ double IPCTKContactEnergy::Evaluation::feasible_step_impl(const ConstVecRef& dx)
         throw std::domain_error("IPCTKContactEnergy: the surface intersects itself");
     }
     const Eigen::MatrixXd V1 = vertex_rows(x_ + dx);
-    // The candidates' CCD, as in ipc::compute_collision_free_stepsize, except that
-    // every query searches all of [0, 1]. IPC Toolkit narrows each query to the
-    // earliest impact found so far by other threads, and Tight-Inclusion's
-    // conservative answer depends on that bound, so its step varies between runs.
-    ipc::Candidates candidates;
-    candidates.build(impl.mesh, V0, V1, 0.5 * impl.min_distance);
-    impl.filter(candidates);
-    const Eigen::MatrixXi& edges = impl.mesh.edges();
-    const Eigen::MatrixXi& faces = impl.mesh.faces();
-    double step = tbb::parallel_reduce(
-        tbb::blocked_range<std::size_t>(0, candidates.size()), 1.0,
-        [&](const tbb::blocked_range<std::size_t>& range, double earliest) {
-            for (std::size_t i = range.begin(); i < range.end(); ++i) {
-                const ipc::CollisionStencil& candidate = candidates[i];
-                double toi = 1.0;
-                if (candidate.ccd(candidate.dof(V0, edges, faces), candidate.dof(V1, edges, faces), toi,
-                                  impl.min_distance, 1.0, impl.ccd)) {
-                    earliest = std::min(earliest, toi);
-                }
-            }
-            return earliest;
-        },
-        [](double a, double b) { return std::min(a, b); });
-    return std::clamp(step, 0.0, 1.0);
+    // Limit the first probe of a very long direction to one activation distance.
+    // Use the same endpoints for the BVH and tight-inclusion CCD. Expanding a
+    // clear prefix from V0 keeps every reported step certified from time zero.
+    const double motion = (V1 - V0).cwiseAbs().maxCoeff();
+    const double extent = (V0.colwise().maxCoeff() - V0.colwise().minCoeff()).maxCoeff();
+    double horizon = motion > extent ? std::min(1.0, impl.dhat / motion) : 1.0;
+    if (!(horizon > 0))
+        throw std::domain_error("unrepresentable contact sweep");
+    for (;;) {
+        const Eigen::MatrixXd end = horizon == 1.0 ? V1 : (V0 + horizon * (V1 - V0)).eval();
+        SweptSurfaceCCD sweep(impl.mesh, impl.pair_weights, V0, end, impl.ccd, impl.min_distance);
+        ipc::Candidates remaining;
+        remaining.build(impl.mesh, V0, end, 0.5 * impl.min_distance, &sweep);
+        // IPC remaps isolated vertices and codimension edges to original IDs
+        // after traversal. Consume those pairs only after the remapping.
+        for (const auto& p : remaining.vv_candidates)
+            if (impl.multiplier(p) > 0)
+                sweep.visit(p);
+        for (const auto& p : remaining.ev_candidates)
+            if (impl.multiplier(p) > 0)
+                sweep.visit(p);
+        const double step = sweep.earliest();
+        if (step < 1.0 || horizon == 1.0)
+            return horizon * step;
+        horizon = std::min(1.0, 2.0 * horizon);
+    }
 }
 
 } // namespace litepgo::contact
