@@ -32,9 +32,12 @@ LineSearchResult MonotoneLineSearch::search(const LineSearchContext& ctx) const 
                 ctx.scaled_direction_norm <= gradient_fallback_direction_limit_ && ctx.initial_slope < 0.0 &&
                 -0.5 * ctx.initial_slope <= detail::energy_resolution(current_energy)) {
                 result.checked_gradient_fallback = true;
-                const auto change = detail::simpson_energy_change(ctx, *evaluation, alpha);
-                if (change && *change < 0.0)
-                    return {alpha, std::move(evaluation), result.evaluations, true, true};
+                const Vec gradient = evaluation->gradient();
+                if (ctx.fixed.reduce(gradient).cwiseAbs().maxCoeff() < ctx.gradient_norm) {
+                    const auto change = detail::simpson_energy_change(ctx, gradient, alpha);
+                    if (change && *change < 0.0)
+                        return {alpha, std::move(evaluation), result.evaluations, true, true};
+                }
             }
         } catch (const energy::NonfiniteEnergy&) {
             if (ctx.trials)

@@ -53,7 +53,7 @@ LineSearchResult ArmijoLineSearch::search(const LineSearchContext& ctx) const {
                 return {alpha, std::move(evaluation), result.evaluations, false, result.checked_gradient_fallback};
             if (std::isfinite(margin) && std::abs(margin) <= noise) {
                 result.checked_gradient_fallback = true;
-                const auto change = detail::simpson_energy_change(ctx, *evaluation, alpha);
+                const auto change = detail::simpson_energy_change(ctx, evaluation->gradient(), alpha);
                 if (ctx.trials) {
                     auto& trial_log = ctx.trials->back();
                     trial_log.decision = change ? "simpson_insufficient" : "fallback_unavailable";

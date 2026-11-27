@@ -15,11 +15,7 @@ inline double energy_resolution(double energy) {
     return 16.0 * std::numeric_limits<double>::epsilon() * std::max(1.0, std::abs(energy));
 }
 
-inline std::optional<double> simpson_energy_change(const LineSearchContext& ctx, energy::EnergyEvaluation& trial, double alpha) {
-    const Vec gradient = trial.gradient();
-    if (!(ctx.fixed.reduce(gradient).cwiseAbs().maxCoeff() < ctx.gradient_norm))
-        return std::nullopt;
-
+inline std::optional<double> simpson_energy_change(const LineSearchContext& ctx, const Vec& gradient, double alpha) {
     const auto midpoint = ctx.energy.evaluate(ctx.x + (0.5 * alpha) * ctx.d);
     const double midpoint_slope = midpoint->gradient().dot(ctx.d);
     const double final_slope = gradient.dot(ctx.d);

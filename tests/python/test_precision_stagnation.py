@@ -169,19 +169,34 @@ def test_armijo_checks_ambiguous_trials_including_backtracks(c1, expected_alpha)
         assert trials[0].decision == 'simpson_insufficient'
 
 
+def test_armijo_accepts_descent_with_increasing_residual():
+    class OffsetCubic(Scalar):
+        def eval_values(self, x, need_gradient, need_hessian):
+            t = x[0]
+            return (2.**54 + (t + .5*t*t + t**3),
+                    np.array([1 + t + 3*t*t]) if need_gradient else None,
+                    np.array([[1 + 6*t]]) if need_hessian else None)
+
+    result, steps = run(OffsetCubic(), x=0., max_iterations=1, line_search=solver.ArmijoLineSearch())
+    assert result.x[0] == -1.  # The gradient grows from 1 to 3.
+    trial = steps[0].line_search_trials[0]
+    assert trial.decision == 'accepted_simpson'
+    assert trial.simpson_change == pytest.approx(-1.5)
+
+
 def test_armijo_checks_small_apparent_decrease_before_acceptance():
     class FalseDecrease(Scalar):
         def eval_values(self, x, need_gradient, need_hessian):
             # A small biased energy difference hides a rising residual at the full trial.
             offset = 2.**54
             value = offset - (4. if x[0] < .5 else 0.)
-            grad = np.array([2. - x[0]]) if need_gradient else None
+            grad = np.array([1. - 4. * (1. - x[0])**2]) if need_gradient else None
             return value, grad, np.eye(1) if need_hessian else None
 
     result, steps = run(FalseDecrease(), line_search=solver.ArmijoLineSearch(max_trials=1))
     assert result.status == solver.NewtonStatus.StepTooSmall
     trial = steps[0].line_search_trials[0]
-    assert trial.energy_change < trial.change_bound and trial.decision == 'fallback_unavailable'
+    assert trial.energy_change < trial.change_bound and trial.decision == 'simpson_insufficient'
 
 
 @pytest.mark.parametrize(('ulps', 'accepted'), [(8, False), (512, True)])

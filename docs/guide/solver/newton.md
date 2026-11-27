@@ -30,8 +30,7 @@ and predicts a decrease within energy resolution.
 `ArmijoLineSearch(c1=1e-4, energy_noise_ulps=8)` computes the margin
 `m = (E_trial - E_current) - c1 * alpha * dot(g, d)` for each feasible trial.
 Let `b = energy_noise_ulps * ulp(abs(E_current))`. It accepts directly for
-`m < -b` and backtracks for `m > b`. For `abs(m) <= b`, the endpoint free
-gradient infinity norm must decrease, and Simpson integration at the start,
+`m < -b` and backtracks for `m > b`. For `abs(m) <= b`, Simpson integration at the start,
 midpoint and endpoint of the actual trial segment must give a negative change
 at or below the Armijo bound. The callback reports this acceptance as
 `used_gradient_fallback`. The band applies to shifted, projected and shortened
