@@ -3,13 +3,8 @@
 #include "litepgo/common/types.hpp"
 
 #include <memory>
-#include <limits>
 #include <vector>
 #include <stdexcept>
-
-namespace litepgo::dof {
-class DofReduction;
-}
 
 namespace litepgo::energy {
 class Energy;
@@ -23,7 +18,6 @@ struct LineSearchTrial {
     double energy_change;
     double change_bound;
     const char* decision;
-    double simpson_change = std::numeric_limits<double>::quiet_NaN();
 };
 
 // Borrowed for one search. Trial evaluations must lie on x + alpha*d,
@@ -34,11 +28,7 @@ struct LineSearchContext {
     const Vec& x;
     const Vec& d;
     double max_alpha;
-    const dof::DofReduction& fixed;
     double initial_slope;
-    double gradient_norm;
-    bool reliable_direction;
-    double scaled_direction_norm;
     std::vector<LineSearchTrial>* trials = nullptr;
 };
 
@@ -47,8 +37,6 @@ struct LineSearchResult {
     // Null on failure. On success this must evaluate x + alpha*d.
     std::shared_ptr<energy::EnergyEvaluation> evaluation;
     int evaluations = 0;
-    bool used_gradient_fallback = false;
-    bool checked_gradient_fallback = false;
 };
 
 class LineSearchPolicy {

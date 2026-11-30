@@ -3,7 +3,7 @@ from litepgo.solver import AbsoluteConvergence
 import numpy as np
 import pytest
 import scipy.sparse as sp
-from litepgo import dof, energy, solver
+from litepgo import contact, dof, energy, solver
 
 EPS = np.finfo(float).eps
 
@@ -55,23 +55,10 @@ def test_opt_in_preserves_old_outcome():
     assert r.status==solver.NewtonStatus.StepTooSmall
 
 
-@pytest.mark.parametrize(('bound', 'policy', 'accepts'), [
-    (1., None, True),
-    (.5, None, False),
-    (1., solver.ArmijoLineSearch(), False),
-    (1., solver.ArmijoLineSearch(.75), False),
-    (.5, solver.ArmijoLineSearch(), False),
-])
-def test_gradient_fallback_respects_feasibility_and_sufficient_decrease(bound, policy, accepts):
-    result, steps = run(Scalar('noisy_energy', bound=bound), line_search=policy)
-    if accepts:
-        assert result.status == solver.NewtonStatus.Converged
-        assert result.iterations == 1
-        assert steps[0].step == 1. and steps[0].used_gradient_fallback
-        assert not steps[-1].used_gradient_fallback
-    else:
-        assert result.status == solver.NewtonStatus.StepTooSmall
-        assert not any(step.used_gradient_fallback for step in steps)
+@pytest.mark.parametrize('policy', [solver.MonotoneLineSearch(), solver.ArmijoLineSearch()])
+def test_energy_increase_beyond_roundoff_is_rejected(policy):
+    result, _ = run(Scalar('noisy_energy'), line_search=policy)
+    assert result.status == solver.NewtonStatus.StepTooSmall
 
 
 def test_roundoff_oscillation_uses_multiple_full_steps():
@@ -142,90 +129,23 @@ def test_real_ipc_ccd_restriction_is_not_precision(budget):
     assert result.x[11] > 0
 
 
-def test_configurable_gradient_fallback_direction_limit():
-    assert solver.MonotoneLineSearch().gradient_fallback_direction_limit == np.sqrt(EPS)
-    for limit, expected in [(1e-9, False), (1e-8, True)]:
-        _, steps = run(Scalar('noisy_energy'), line_search=solver.MonotoneLineSearch(gradient_fallback_direction_limit=limit))
-        assert steps[0].used_gradient_fallback == expected
-    for invalid in (-1., np.nan, np.inf):
-        with pytest.raises(ValueError, match='gradient_fallback_direction_limit'):
-            solver.MonotoneLineSearch(gradient_fallback_direction_limit=invalid)
-
-
-@pytest.mark.parametrize(('c1', 'expected_alpha'), [(1e-4, 1.), (.75, .5)])
-def test_armijo_checks_ambiguous_trials_including_backtracks(c1, expected_alpha):
-    class OffsetQuadratic(Scalar):
-        def eval_values(self, x, need_gradient, need_hessian):
-            value = np.ldexp(1., 54) + .5 * x[0] ** 2
-            return value, x.copy() if need_gradient else None, np.eye(1) if need_hessian else None
-
-    _, steps = run(OffsetQuadratic(), max_iterations=1, line_search=solver.ArmijoLineSearch(c1))
-    step = steps[0]
-    assert step.step == expected_alpha and step.used_gradient_fallback
-    trials = step.line_search_trials
-    assert trials[-1].decision == 'accepted_simpson'
-    assert trials[-1].simpson_change == pytest.approx(-expected_alpha + .5 * expected_alpha**2)
-    if expected_alpha < 1:
-        assert trials[0].decision == 'simpson_insufficient'
-
-
-def test_armijo_accepts_descent_with_increasing_residual():
-    class OffsetCubic(Scalar):
-        def eval_values(self, x, need_gradient, need_hessian):
-            t = x[0]
-            return (2.**54 + (t + .5*t*t + t**3),
-                    np.array([1 + t + 3*t*t]) if need_gradient else None,
-                    np.array([[1 + 6*t]]) if need_hessian else None)
-
-    result, steps = run(OffsetCubic(), x=0., max_iterations=1, line_search=solver.ArmijoLineSearch())
-    assert result.x[0] == -1.  # The gradient grows from 1 to 3.
-    trial = steps[0].line_search_trials[0]
-    assert trial.decision == 'accepted_simpson'
-    assert trial.simpson_change == pytest.approx(-1.5)
-
-
-def test_armijo_checks_small_apparent_decrease_before_acceptance():
-    class FalseDecrease(Scalar):
-        def eval_values(self, x, need_gradient, need_hessian):
-            # A small biased energy difference hides a rising residual at the full trial.
-            offset = 2.**54
-            value = offset - (4. if x[0] < .5 else 0.)
-            grad = np.array([1. - 4. * (1. - x[0])**2]) if need_gradient else None
-            return value, grad, np.eye(1) if need_hessian else None
-
-    result, steps = run(FalseDecrease(), line_search=solver.ArmijoLineSearch(max_trials=1))
-    assert result.status == solver.NewtonStatus.StepTooSmall
-    trial = steps[0].line_search_trials[0]
-    assert trial.energy_change < trial.change_bound and trial.decision == 'simpson_insufficient'
-
-
-@pytest.mark.parametrize(('ulps', 'accepted'), [(8, False), (512, True)])
-def test_armijo_observed_plate_margin(ulps, accepted):
-    # Scalar replay of the s=0.24875 full trial's slope, endpoint force and
-    # measured energy difference. It isolates the comparison from shell assembly.
-    g0, g1 = .0011429389285728675, 5.211466813648258e-8
-    direction = -2.124665114706548e-10 / g0
-    baseline, measured_change = 28600., 1.4406396076083183e-9
-
-    class Replay(Scalar):
-        def eval_values(self, x, need_gradient, need_hessian):
-            t = x[0] / direction
-            value = baseline + t * measured_change
-            gradient = np.array([g0 + t * (g1 - g0)]) if need_gradient else None
-            hessian = np.array([[-g0 / direction]]) if need_hessian else None
-            return value, gradient, hessian
-
-    policy = solver.ArmijoLineSearch(energy_noise_ulps=ulps, max_trials=1)
-    result, steps = run(Replay(), x=0., line_search=policy)
-    trial = steps[0].line_search_trials[0]
-    assert trial.energy_change == measured_change
-    assert steps[0].used_gradient_fallback == accepted
-    if accepted:
-        assert result.status == solver.NewtonStatus.Converged
-        assert trial.simpson_change == pytest.approx(-1.06238e-10, rel=1e-4)
-    else:
-        assert result.status == solver.NewtonStatus.StepTooSmall
-        assert trial.decision == 'insufficient_decrease'
+@pytest.mark.parametrize(('activation', 'stiffness', 'alpha'), [(.5, 4e6, .5), (.8, 1e6, 1.)])
+@pytest.mark.parametrize('offset', [0., 10000.])
+def test_armijo_uses_endpoint_energies_when_a_plate_activates(activation, stiffness, alpha, offset):
+    distance = 2e-8
+    x = np.array([0., 1., 0.])
+    spring = energy.QuadraticEnergy(sp.diags([stiffness, 2*offset, 1.], format='csc'),
+                                    np.array([-stiffness*distance, 0., 0.]))
+    plate = contact.PlanePenaltyEnergy(1, axis=0, height=activation*distance,
+                                       stiffness=2e7, positive_side=False)
+    objective = energy.WeightedSumEnergy([(spring, 1.), (plate, 1.)])
+    steps = []
+    solver.newton_solve(objective, dof.DofReduction(3, [1, 2]), x,
+                        solver.NewtonOptions(max_iterations=1, line_search=solver.ArmijoLineSearch()),
+                        on_iteration=steps.append, convergence=AbsoluteConvergence(1e-5))
+    assert steps[0].step == alpha
+    for trial in steps[0].line_search_trials:
+        assert (trial.decision == 'accepted') == (trial.energy_change <= trial.change_bound)
 
 
 @pytest.mark.parametrize('policy', [solver.ArmijoLineSearch, solver.MonotoneLineSearch])
@@ -249,14 +169,3 @@ def test_overflowing_trial_backtracks_but_invalid_start_is_an_error(policy):
     assert result.x[0] == 0. and steps[0].line_search_evaluations == 1
     with pytest.raises(energy.NonfiniteEnergy):
         run(Exponential(), x=799., line_search=policy())
-
-
-def test_nonfinite_simpson_midpoint_rejects_full_trial():
-    class OffsetQuadratic(Scalar):
-        def eval_values(self, x, need_gradient, need_hessian):
-            value = np.inf if x[0] == .5 else 2.**54 + .5*x[0]**2
-            return value, x.copy() if need_gradient else None, np.eye(1) if need_hessian else None
-
-    _, steps = run(OffsetQuadratic(), x=1., max_iterations=1, line_search=solver.ArmijoLineSearch())
-    assert [(trial.alpha, trial.decision) for trial in steps[0].line_search_trials] == [
-        (1., 'nonfinite_trial'), (.5, 'nonfinite_trial'), (.25, 'accepted_simpson')]

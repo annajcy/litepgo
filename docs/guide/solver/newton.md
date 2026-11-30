@@ -23,18 +23,11 @@ The coordinate limit therefore applies before the feasible-step query, including
 CCD broad-phase construction. Infinity gives $\beta=1$. Both built-in policies
 backtrack from this feasible bound with the same shrink factor and trial budget.
 `MonotoneLineSearch` accepts energy decreases and allows floating-point comparison
-noise. Monotone can also check a rejected feasible full step using directional
-derivatives when the original Newton direction is reliable, sufficiently small
-and predicts a decrease within energy resolution.
+noise.
 
-`ArmijoLineSearch(c1=1e-4, energy_noise_ulps=8)` computes the margin
-`m = (E_trial - E_current) - c1 * alpha * dot(g, d)` for each feasible trial.
-Let `b = energy_noise_ulps * ulp(abs(E_current))`. It accepts directly for
-`m < -b` and backtracks for `m > b`. For `abs(m) <= b`, Simpson integration at the start,
-midpoint and endpoint of the actual trial segment must give a negative change
-at or below the Armijo bound. The callback reports this acceptance as
-`used_gradient_fallback`. The band applies to shifted, projected and shortened
-trials as well as full steps. Its width estimates energy-difference uncertainty.
+`ArmijoLineSearch(c1=1e-4)` accepts a feasible trial when
+`E(trial) - E(current) <= c1 * alpha * dot(g, d)`. It evaluates the
+endpoint energy at each trial and backtracks until it finds sufficient decrease.
 
 Domain errors from an evaluation propagate
 immediately; feasible-step bounds must therefore match the energy's domain.
@@ -66,9 +59,8 @@ Return the accepted step and its evaluation so Newton can reuse it, or return
 an empty evaluation and zero step to report failure. In Python, pass one of
 the two built-in policies to `NewtonOptions`. Both accept `max_trials` (default
 30, including the initial trial) and `shrink_factor` (default 0.5, applied after
-each rejection). Armijo additionally accepts `c1` and `energy_noise_ulps`.
-Monotone accepts `gradient_fallback_direction_limit` (default √machine epsilon)
-for its full-step gradient check. A trial that returns a nonfinite scalar energy
+each rejection). Armijo additionally accepts `c1`.
+A trial that returns a nonfinite scalar energy
 consumes one trial and backtracks. Its diagnostic decision is `nonfinite_trial`.
 A nonfinite starting energy raises `energy.NonfiniteEnergy`.
 

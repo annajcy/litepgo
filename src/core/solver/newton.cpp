@@ -226,13 +226,10 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
         step.initial_slope = initial_slope;
         LineSearchResult search;
         if (step.feasible_step > 0.0) {
-            search = line_search->search({energy, *evaluation, x, direction, step.feasible_step, fixed,
-                                         initial_slope, step.gradient_norm, reliable_direction,
-                                         step.scaled_direction_norm, on_iteration ? &step.line_search_trials : nullptr});
+            search = line_search->search({energy, *evaluation, x, direction, step.feasible_step, initial_slope,
+                                          on_iteration ? &step.line_search_trials : nullptr});
         }
         step.line_search_evaluations = search.evaluations;
-        step.fallback_eligible = search.checked_gradient_fallback;
-        step.used_gradient_fallback = search.used_gradient_fallback;
         const double alpha = search.alpha;
         if (!search.evaluation) {
             if (alpha != 0.0)

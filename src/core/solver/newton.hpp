@@ -89,12 +89,10 @@ struct NewtonStep {
     double step = 0.0;          // the accepted step length; 0 when none was
     int line_search_evaluations = 0;
     std::vector<LineSearchTrial> line_search_trials;
-    bool fallback_eligible = false;
     double initial_slope = std::numeric_limits<double>::quiet_NaN();
     double scaled_direction_norm = std::numeric_limits<double>::quiet_NaN();
     double linear_backward_error = std::numeric_limits<double>::quiet_NaN();
     int precision_stagnation_steps = 0;
-    bool used_gradient_fallback = false;
 };
 
 struct NewtonResult {

@@ -20,7 +20,7 @@ sparse pattern at refresh also triggers a new symbolic analysis.
 
 `max_coordinate_step` (default 0.02) caps the direction before the feasibility
 query. The line search operates inside that bound. The default Armijo policy
-checks ambiguous energy changes using directional derivatives. If a proposed
+compares the measured energy change with the required decrease. If a proposed
 direction fails the descent test, the solver clears its history and tries the
 preconditioned negative gradient.
 

@@ -57,15 +57,11 @@ void bind_newton(nb::module_& m) {
         .def_prop_ro("max_trials", &LineSearchPolicy::max_trials)
         .def_prop_ro("shrink_factor", &LineSearchPolicy::shrink_factor);
     nb::class_<MonotoneLineSearch, LineSearchPolicy>(m, "MonotoneLineSearch")
-        .def(nb::init<int, double, double>(), "max_trials"_a = 30, "shrink_factor"_a = 0.5,
-             "gradient_fallback_direction_limit"_a = MonotoneLineSearch{}.gradient_fallback_direction_limit())
-        .def_prop_ro("gradient_fallback_direction_limit", &MonotoneLineSearch::gradient_fallback_direction_limit);
+        .def(nb::init<int, double>(), "max_trials"_a = 30, "shrink_factor"_a = 0.5);
     nb::class_<ArmijoLineSearch, LineSearchPolicy>(m, "ArmijoLineSearch")
-        .def(nb::init<double, int, int, double>(), "c1"_a = 1e-4, "energy_noise_ulps"_a = 8,
+        .def(nb::init<double, int, double>(), "c1"_a = 1e-4,
              "max_trials"_a = 30, "shrink_factor"_a = 0.5)
-        .def_prop_ro("c1", &ArmijoLineSearch::c1)
-        .def_prop_ro("energy_noise_ulps", &ArmijoLineSearch::energy_noise_ulps)
-        .def("energy_noise", &ArmijoLineSearch::energy_noise, "current_energy"_a);
+        .def_prop_ro("c1", &ArmijoLineSearch::c1);
 
     nb::class_<NewtonOptions>(m, "NewtonOptions")
         .def(
@@ -95,7 +91,6 @@ void bind_newton(nb::module_& m) {
         .def_ro("alpha", &LineSearchTrial::alpha)
         .def_ro("energy_change", &LineSearchTrial::energy_change)
         .def_ro("change_bound", &LineSearchTrial::change_bound)
-        .def_ro("simpson_change", &LineSearchTrial::simpson_change)
         .def_prop_ro("decision", [](const LineSearchTrial& trial) { return trial.decision; });
 
     nb::class_<NewtonStep>(m, "NewtonStep")
@@ -107,13 +102,11 @@ void bind_newton(nb::module_& m) {
         .def_ro("feasible_step", &NewtonStep::feasible_step)
         .def_ro("step", &NewtonStep::step)
         .def_ro("line_search_trials", &NewtonStep::line_search_trials)
-        .def_ro("fallback_eligible", &NewtonStep::fallback_eligible)
         .def_ro("initial_slope", &NewtonStep::initial_slope)
         .def_ro("line_search_evaluations", &NewtonStep::line_search_evaluations)
         .def_ro("scaled_direction_norm", &NewtonStep::scaled_direction_norm)
         .def_ro("linear_backward_error", &NewtonStep::linear_backward_error)
-        .def_ro("precision_stagnation_steps", &NewtonStep::precision_stagnation_steps)
-        .def_ro("used_gradient_fallback", &NewtonStep::used_gradient_fallback);
+        .def_ro("precision_stagnation_steps", &NewtonStep::precision_stagnation_steps);
 
     nb::class_<NewtonResult>(m, "NewtonResult")
         .def_ro("status", &NewtonResult::status)
