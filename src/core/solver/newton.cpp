@@ -224,16 +224,12 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
         const double scale = std::min(1.0, options.max_coordinate_step / direction.cwiseAbs().maxCoeff());
         step.feasible_step = scale * evaluation->max_feasible_step(scale * direction);
         step.initial_slope = initial_slope;
-        LineSearchResult search;
-        if (step.feasible_step > 0.0) {
-            search = line_search->search({energy, *evaluation, x, direction, step.feasible_step, initial_slope,
-                                          on_iteration ? &step.line_search_trials : nullptr});
-        }
+        const LineSearchContext context{energy, *evaluation, x, direction, step.feasible_step, initial_slope,
+                                        on_iteration ? &step.line_search_trials : nullptr};
+        auto search = step.feasible_step > 0. ? line_search->search(context) : LineSearchResult{};
         step.line_search_evaluations = search.evaluations;
-        const double alpha = search.alpha;
-        if (!search.evaluation) {
-            if (alpha != 0.0)
-                throw std::logic_error("line search returned a step without an evaluation");
+        auto trial = search.accepted_position(context);
+        if (!trial) {
             // A full feasible correction cannot move any coordinate; shrinking must not trigger this case.
             if (reliable_tiny_direction && step.feasible_step == 1.0 && Vec(x + direction) == x) {
                 step.precision_stagnation_steps = tiny_steps + 1;
@@ -241,13 +237,8 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
             }
             return finish(NewtonStatus::StepTooSmall, step);
         }
-        if (!(0.0 < alpha && alpha <= step.feasible_step && std::isfinite(alpha)))
-            throw std::logic_error("line search returned a step outside the feasible bound");
-        const Vec trial = x + alpha * direction;
-        if (trial == x)
-            throw std::logic_error("line search returned a step that does not move the iterate");
         const double energy_noise = detail::energy_resolution(step.energy);
-        if (reliable_tiny_direction && alpha == 1.0 && std::abs(step.energy - previous_energy) <= energy_noise) {
+        if (reliable_tiny_direction && search.alpha == 1.0 && std::abs(step.energy - previous_energy) <= energy_noise) {
             // Any new best residual restarts the window; steadily improving tiny steps must continue.
             if (step.gradient_norm < best_tiny_residual) {
                 tiny_steps = 0;
@@ -261,9 +252,9 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
             best_tiny_residual = std::numeric_limits<double>::infinity();
         }
         previous_energy = step.energy;
-        step.step = alpha;
+        step.step = search.alpha;
         report(step);
-        x = trial;
+        x.swap(*trial);
         evaluation = std::move(search.evaluation);
     }
 }

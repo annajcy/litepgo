@@ -1,6 +1,7 @@
 #include "../testing/element_formula_energy.hpp"
 #include "litepgo/fem/response/interpolated_response.hpp"
 #include "litepgo/solver/newton.hpp"
+#include "litepgo/solver/lbfgs.hpp"
 #include "litepgo/solver/line_search/monotone_line_search.hpp"
 
 #include "litepgo/dof/constant_dof_map.hpp"
@@ -17,6 +18,7 @@
 #include <Eigen/Dense>
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
 #include <memory>
 #include <stdexcept>
@@ -112,6 +114,29 @@ TEST(Newton, RejectsPolicyResultOutsideFeasibleBound) {
     NewtonOptions opts;
     opts.line_search = std::make_shared<InvalidPolicy>();
     EXPECT_THROW(solve(energy, Vec::Ones(1), {}, opts), std::logic_error);
+}
+
+TEST(LineSearch, BothSolversRejectEvaluationsFromAnotherPointOrModel) {
+    struct WrongEvaluation final : LineSearchPolicy {
+        explicit WrongEvaluation(const energy::Energy* other) : other(other) {}
+        LineSearchResult search(const LineSearchContext& ctx) const override {
+            auto state = other ? other->evaluate(ctx.x + ctx.max_alpha * ctx.d) : ctx.energy.evaluate(ctx.x);
+            return {ctx.max_alpha, std::move(state), 1};
+        }
+        const energy::Energy* other;
+    };
+    energy::QuadraticEnergy model(spd_matrix(1)), other(spd_matrix(1));
+    const Vec x = Vec::Ones(1);
+    for (const energy::Energy* wrong_model : std::array<const energy::Energy*, 2>{nullptr, &other}) {
+        auto policy = std::make_shared<WrongEvaluation>(wrong_model);
+        NewtonOptions newton;
+        newton.line_search = policy;
+        EXPECT_THROW(solve(model, x, {}, newton), std::logic_error);
+        LBFGSOptions lbfgs;
+        lbfgs.line_search = policy;
+        linalg::EigenLDLT linear;
+        EXPECT_THROW(lbfgs_solve(model, DofReduction(1, {}), x, lbfgs, 0., linear), std::logic_error);
+    }
 }
 
 TEST(Newton, SolvesAQuadraticInOneStep) {

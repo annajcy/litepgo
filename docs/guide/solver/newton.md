@@ -58,7 +58,9 @@ C++ policies implement `LineSearchPolicy::search(const LineSearchContext&)`.
 The context borrows the energy, current evaluation, position and direction for
 one search. Evaluate trials at `x + alpha*d` within `0 < alpha <= max_alpha`.
 Return the accepted step and its evaluation so Newton can reuse it, or return
-an empty evaluation and zero step to report failure. In Python, pass one of
+an empty evaluation and zero step to report failure. Newton and L-BFGS verify
+that the accepted evaluation belongs to the objective and stores the reported
+trial position before using its derivatives. In Python, pass one of
 the two built-in policies to `NewtonOptions`. Both accept `max_trials` (default
 30, including the initial trial) and `shrink_factor` (default 0.5, applied after
 each rejection). Armijo additionally accepts `c1`.

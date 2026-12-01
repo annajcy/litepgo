@@ -4,6 +4,9 @@
 namespace litepgo::energy::detail {
 // Internal borrows remain valid until the evaluation is destroyed.
 struct EvaluationAccess {
+    static bool is_at(const EnergyEvaluation& e, const Energy& model, const ConstVecRef& x) {
+        return &e.energy_ == &model && e.x_.size() == x.size() && e.x_ == x;
+    }
     static const Vec& gradient(EnergyEvaluation& e) {
         if (!e.gradient_)
             e.save(e.compute(true, false), true, false, false);

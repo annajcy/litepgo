@@ -106,26 +106,21 @@ LBFGSResult lbfgs_solve(const energy::Energy& energy, const dof::DofReduction& f
         }
         start = Clock::now();
         std::vector<LineSearchTrial> trials;
-        const auto search = policy->search({energy, *evaluation, result.x, full, cap * feasible, slope,
-                                            on_iteration ? &trials : nullptr});
+        const LineSearchContext context{energy, *evaluation, result.x, full, cap * feasible, slope,
+                                        on_iteration ? &trials : nullptr};
+        const auto search = policy->search(context);
+        auto next = search.accepted_position(context);
         result.line_search_seconds += seconds_since(start);
         if (on_iteration)
             on_iteration(result.iterations, result.gradient_norm, trials);
-        if (!search.evaluation) {
-            if (search.alpha != 0.)
-                throw std::logic_error("line search returned a step without an evaluation");
+        if (!next) {
             result.status = LBFGSStatus::StepTooSmall;
             break;
         }
-        if (!(search.alpha > 0 && search.alpha <= cap * feasible))
-            throw std::logic_error("line search returned a step outside the feasible bound");
-        Vec next = result.x + search.alpha * full;
-        if (next == result.x)
-            throw std::logic_error("line search returned a step that does not move the iterate");
         start = Clock::now();
         Vec next_gradient = fixed.reduce(EvaluationAccess::gradient(*search.evaluation));
         result.line_search_seconds += seconds_since(start);
-        Vec dx = fixed.reduce(next - result.x);
+        Vec dx = fixed.reduce(*next - result.x);
         Vec dg = next_gradient - gradient;
         const double curvature = dx.dot(dg);
         if (curvature > 1e-12 * dx.norm() * dg.norm()) {
@@ -133,7 +128,7 @@ LBFGSResult lbfgs_solve(const energy::Energy& energy, const dof::DofReduction& f
                 history.pop_front();
             history.push_back({std::move(dx), std::move(dg), 1. / curvature, 0.});
         }
-        result.x.swap(next);
+        result.x.swap(*next);
         gradient.swap(next_gradient);
         evaluation = search.evaluation;
         result.energy = evaluation->value();
