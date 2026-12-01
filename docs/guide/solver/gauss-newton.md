@@ -14,7 +14,10 @@ $$
 $$
 
 The solver adapts damping $\eta$, requesting only residual values for trial
-points. Symbolic factorization is reused while the normal-matrix pattern remains
+points. An accepted trial supplies the evaluation for the next Jacobian. For
+an equilibrium residual this reuses the solved displacement. The evaluation
+count includes each trial value request and each iterate's Jacobian request.
+Symbolic factorization is reused while the normal-matrix pattern remains
 unchanged. It does not compute finite-difference Jacobians or impose general
 parameter bounds.
 
