@@ -16,7 +16,8 @@ inline int run_contact_benchmark(const litepgo::mesh::TriangleMesh& surface,
                                  const std::shared_ptr<litepgo::energy::Energy>& elastic,
                                  const std::shared_ptr<litepgo::energy::Energy>& pulling,
                                  const litepgo::dof::DofReduction& fixed, const litepgo::Vec& initial,
-                                 const litepgo::solver::NewtonOptions& options, double dhat, double kappa,
+                                 const litepgo::solver::NewtonOptions& options, litepgo::solver::AbsoluteConvergence convergence,
+                                 double dhat, double kappa,
                                  const std::filesystem::path& output, int thread_count = 1, int repetitions = 5) {
     using namespace litepgo;
     if (std::string(LITEPGO_BENCHMARK_BUILD_TYPE) != "Release")
@@ -35,7 +36,7 @@ inline int run_contact_benchmark(const litepgo::mesh::TriangleMesh& surface,
          << "\neigen=" << info.eigen_version << "\ntbb=" << info.tbb_runtime_version
          << "\nipctk=" << info.ipc_toolkit_version << "\ndofs=" << initial.size()
          << "\nsurface_vertices=" << surface.topology.num_vertices() << "\ndhat=" << dhat << "\nkappa=" << kappa
-         << "\ngradient_tolerance=" << options.gradient_tolerance << "\nmax_iterations=" << options.max_iterations
+         << "\ngradient_tolerance=" << convergence.tolerance() << "\nmax_iterations=" << options.max_iterations
          << "\n";
 #if defined(LITEPGO_HAS_ACCELERATE)
     meta << "solver=AccelerateLLT\n";
@@ -51,11 +52,11 @@ inline int run_contact_benchmark(const litepgo::mesh::TriangleMesh& surface,
     toolkit_options.dhat = dhat;
     meta << "comparison=" << "native_vs_ipctk" << "\n";
     const solver::MonotoneLineSearch default_search;
-    const solver::LineSearchPolicy& search = options.line_search ? *options.line_search : default_search;
+    const auto* search = options.line_search ? options.line_search.get() : &default_search;
     meta << "min_distance=" << native_options.min_distance << "\nccd_tolerance=" << native_options.ccd_tolerance
          << "\nccd_max_iterations=" << native_options.ccd_max_iterations
-         << "\nhessian=Projected\nline_search_shrink=" << search.shrink_factor()
-         << "\nmax_line_search_steps=" << search.max_trials() << '\n';
+         << "\nhessian=Projected\nline_search_shrink=" << search->shrink_factor()
+         << "\nmax_line_search_steps=" << search->max_trials() << '\n';
     auto runs = file("runs.csv");
     runs << "round,backend,seconds,status,iterations,potential,elastic,pulling,contact,free_residual,active_pairs,min_"
             "distance,repeat_max_abs\n";
@@ -86,7 +87,7 @@ inline int run_contact_benchmark(const litepgo::mesh::TriangleMesh& surface,
                 steps.push_back(step);
             };
             const auto start = std::chrono::steady_clock::now();
-            const auto result = solver::newton_solve(potential, fixed, initial, options, solver, capture);
+            const auto result = solver::newton_solve(potential, fixed, initial, options, solver, convergence, capture);
             const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
             const Vec positions = kinematics.positions(result.x);
             const int pairs = native ? native->num_active_pairs(positions) : toolkit->num_active_pairs(positions);
@@ -96,7 +97,7 @@ inline int run_contact_benchmark(const litepgo::mesh::TriangleMesh& surface,
             if (round == 0)
                 solutions[backend] = result.x;
             valid = valid && result.status == solver::NewtonStatus::Converged &&
-                    result.gradient_norm <= options.gradient_tolerance && pairs > 0 && distance > 0 && distance < dhat;
+                    result.gradient_norm <= convergence.tolerance() && pairs > 0 && distance > 0 && distance < dhat;
             runs << round << ',' << name << ',' << seconds << ',' << static_cast<int>(result.status) << ','
                  << result.iterations << ',' << result.energy << ',' << elastic->evaluate(result.x)->value() << ','
                  << pulling->evaluate(result.x)->value() << ',' << kappa * mapped->evaluate(result.x)->value() << ','
