@@ -78,7 +78,9 @@ with zeros at fixed DOFs. `evaluate(p).vjp(w)` solves the adjoint equation
 `K^T lambda = w_free` and returns `-B^T lambda_full`, extending the
 adjoint with zeros at fixed DOFs. Here `K` is the exact equilibrium Hessian
 and `B = make_response(u).evaluate(p).jacobian()`. Since the energy Hessian is symmetric, both paths
-use the existing direct stiffness solver.
+use the same direct stiffness solver. Each solve checks
+$\|K_{ff} x-b\|_2 \le 10^{-8}(1+\|b\|_2)$ after scaling both sides by
+$\max(1,\|b\|_\infty)$ to keep large finite directions representable.
 
 Each evaluation solves from the configured initial state once and retains the
 converged displacement. Products use one directional or adjoint right-hand-side
@@ -113,11 +115,13 @@ from each trial prediction.
 `state = equilibrium.evaluate(p)` binds an independent state to a copy of `p`.
 `state.value` solves from the configured initial displacement once. The first
 `state.jvp(v)`, `state.vjp(w)` or `state.jacobian()` prepares the force response
-and exact reduced stiffness; later derivatives reuse the factorization. Exact
-Newton runs reuse the converged EnergyEvaluation and its exact Hessian. Projected
-runs request the exact Hessian from that evaluation
-for derivatives. Symbolic analysis is reused only when the reduced pattern matches.
-No previous-iterate or shifted numeric factorization is used for derivatives.
+and factorizes the exact reduced stiffness. Later derivatives reuse both. The
+Newton solve releases its linear solver when it finishes. The derivative takes
+its Hessian from the converged energy evaluation, even when Newton used
+projection or damping. If the force factory or factorization fails, the
+converged displacement remains available and the next derivative request can retry.
+Evaluations share the initial displacement and DOF layout. Each evaluation owns
+its parameter snapshot, converged energy state, and sensitivity factorization.
 
 Torch saves the evaluation in each autograd context. Composed responses retain
 child evaluations, so neither route repeats the nonlinear solve in backward.

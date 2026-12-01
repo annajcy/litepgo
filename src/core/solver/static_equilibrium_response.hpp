@@ -20,20 +20,27 @@ class StaticEquilibriumResponse : public energy::Response {
                               MakeEnergy make_energy, MakeResponse make_response, ConvergenceCheck convergence);
 
     int num_inputs() const noexcept override {
-        return parameters_;
+        return setup_->num_parameters;
     }
     int num_outputs() const noexcept override {
-        return static_cast<int>(initial_.size());
+        return setup_->fixed.num_dofs();
     }
 
   private:
     std::shared_ptr<energy::ResponseEvaluation> make_evaluation(const ConstVecRef& p) override;
-    int parameters_;
-    dof::DofReduction fixed_;
-    Vec initial_;
-    NewtonOptions options_;
-    ConvergenceCheck convergence_;
-    MakeEnergy make_energy_;
-    MakeResponse make_response_;
+    class Evaluation;
+    struct Setup {
+        int num_parameters;
+        dof::DofReduction fixed;
+        Vec initial;
+        NewtonOptions options;
+    };
+    struct Callbacks {
+        MakeEnergy make_energy;
+        MakeResponse make_response;
+        ConvergenceCheck converged;
+    };
+    std::shared_ptr<const Setup> setup_;
+    Callbacks callbacks_;
 };
 } // namespace litepgo::solver

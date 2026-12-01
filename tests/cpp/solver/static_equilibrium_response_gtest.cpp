@@ -247,10 +247,16 @@ TEST(StaticEquilibriumResponse, ResponseProductsAvoidExplicitParameterJacobian) 
     EXPECT_TRUE(eq.evaluate(p)->jvp(p).isApprox(J * p));
     EXPECT_TRUE(eq.evaluate(p)->vjp(w).isApprox(J.transpose() * w));
     EXPECT_THROW(eq.evaluate(p)->jacobian(), std::logic_error);
+    auto retry = eq.evaluate(p);
+    const Vec equilibrium = retry->value();
     invalid = true;
-    EXPECT_THROW(eq.evaluate(p)->vjp(w), std::invalid_argument);
+    EXPECT_THROW(retry->vjp(w), std::invalid_argument);
+    EXPECT_EQ(retry->value(), equilibrium);
     invalid = false;
-    EXPECT_TRUE(eq.evaluate(p)->vjp(w).isApprox(J.transpose() * w));
+    EXPECT_TRUE(retry->vjp(w).isApprox(J.transpose() * w));
+    const int prepared_calls = calls;
+    EXPECT_TRUE(retry->jvp(p).isApprox(J * p));
+    EXPECT_EQ(calls, prepared_calls);
 }
 } // namespace litepgo::solver::test
 

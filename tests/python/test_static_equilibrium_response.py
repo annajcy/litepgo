@@ -357,3 +357,37 @@ def test_factory_response_dynamic_pattern_is_refreshed():
         np.testing.assert_allclose(eq.evaluate(p).jacobian().toarray(), J)
         np.testing.assert_allclose(eq.evaluate(p).jvp(p), J @ p)
         np.testing.assert_allclose(eq.evaluate(p).vjp(p), J.T @ p)
+
+
+def linear_equilibrium(K):
+    identity = sparse.eye(2, format="csc")
+    return solver.StaticEquilibriumResponse(
+        2, dof.DofReduction(2, []), np.zeros(2), solver.NewtonOptions(),
+        lambda p: energy.QuadraticEnergy(K, -p),
+        lambda u: energy.AffineResponse(-identity, K @ u),
+        convergence=AbsoluteConvergence(1e-12),
+    )
+
+
+def test_large_direction_with_accurate_sensitivity():
+    eq = linear_equilibrium(sparse.csc_matrix([[2., 1.], [1., 1.]]))
+    state = eq.evaluate(np.zeros(2))
+    direction = np.array([1., -1.]) * 5e307
+    for product in (state.jvp, state.vjp):
+        np.testing.assert_allclose(product(direction) / 5e307, [2., -3.], rtol=1e-12)
+
+
+def test_sensitivity_residual_check_handles_large_directions():
+    K = sparse.csc_matrix([[1., 1.], [1., 1. + 2e-12]])
+    eq = linear_equilibrium(K)
+    state = eq.evaluate(np.zeros(2))
+    direction = np.array([.1234, -.4321])
+    for scale in (1., 1e195):
+        try:
+            actual = state.jvp(scale * direction) / scale
+        except ValueError as error:
+            # A backend may reject this ill-conditioned solve.
+            assert "inaccurate sensitivity solve" in str(error)
+        else:
+            residual = K @ actual - direction
+            assert np.linalg.norm(residual) <= 1e-8 * (1. / scale + np.linalg.norm(direction))
