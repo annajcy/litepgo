@@ -1,11 +1,11 @@
 #pragma once
+#include "litepgo/energy/batch_matrix.hpp"
 #include "litepgo/dof/response_assembler.hpp"
 #include "litepgo/energy/response/fixed_pattern_response.hpp"
 #include <atomic>
 #include <utility>
 
 namespace litepgo::energy {
-using BatchMatrix = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
 
 // Concurrent batch hooks; explicit values/Jacobians use TBB row-owned assembly.
 // Hooks must be thread-safe and must not depend on batch execution order.
