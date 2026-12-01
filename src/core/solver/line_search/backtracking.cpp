@@ -55,21 +55,23 @@ ArmijoLineSearch::ArmijoLineSearch(double c1, int max_trials, double shrink_fact
 
 LineSearchResult ArmijoLineSearch::search(const LineSearchContext& ctx) const {
     ctx.current.value(); // A nonfinite base must propagate outside the trial loop.
-    return backtrack(ctx, *this, [&](double alpha) { return c1_ * alpha * ctx.initial_slope; },
-                     [&](energy::EnergyEvaluation& trial, double limit) {
-                         const double change = ctx.current.energy_change_to(trial);
-                         return Decrease{change, change <= limit};
-                     });
+    return backtrack(
+        ctx, *this, [&](double alpha) { return c1_ * alpha * ctx.initial_slope; },
+        [&](energy::EnergyEvaluation& trial, double limit) {
+            const double change = ctx.current.energy_change_to(trial);
+            return Decrease{change, change <= limit};
+        });
 }
 
 LineSearchResult MonotoneLineSearch::search(const LineSearchContext& ctx) const {
     const double base = ctx.current.value();
     const double ceiling = base + detail::energy_resolution(base);
-    return backtrack(ctx, *this, [&](double) { return ceiling - base; },
-                     [&](energy::EnergyEvaluation& trial, double) {
-                         const double value = trial.value();
-                         return Decrease{value - base, value <= ceiling};
-                     });
+    return backtrack(
+        ctx, *this, [&](double) { return ceiling - base; },
+        [&](energy::EnergyEvaluation& trial, double) {
+            const double value = trial.value();
+            return Decrease{value - base, value <= ceiling};
+        });
 }
 
 } // namespace litepgo::solver

@@ -10,8 +10,7 @@ using BatchMatrix = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen:
 namespace detail {
 
 // Empty blocks retain their shape but have no storage to offset.
-template <class Matrix>
-auto element_data(Matrix& batch, Eigen::Index element, Eigen::Index rows) {
+template <class Matrix> auto element_data(Matrix& batch, Eigen::Index element, Eigen::Index rows) {
     static_assert(Matrix::IsRowMajor);
     return batch.size() ? batch.data() + element * rows * batch.outerStride() : nullptr;
 }

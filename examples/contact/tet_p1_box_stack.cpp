@@ -126,9 +126,9 @@ int main(int argc, char** argv) {
     solver::NewtonOptions options;
     options.max_iterations = 200;
 #ifdef LITEPGO_CONTACT_BENCHMARK
-    return run_contact_benchmark(surface, kinematics, elastic, pulling, fixed, initial, options, convergence, contact_options.dhat,
-                                 kappa, argc > 2 ? argv[2] : LITEPGO_OUTPUT_DIR "/contact_benchmark", thread_count,
-                                 repetitions);
+    return run_contact_benchmark(
+        surface, kinematics, elastic, pulling, fixed, initial, options, convergence, contact_options.dhat, kappa,
+        argc > 2 ? argv[2] : LITEPGO_OUTPUT_DIR "/contact_benchmark", thread_count, repetitions);
 #endif
     linalg::AutoSparseSolver solver;
     const auto result = solver::newton_solve(potential, fixed, initial, options, solver, convergence);

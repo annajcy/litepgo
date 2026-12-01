@@ -224,7 +224,12 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
         const double scale = std::min(1.0, options.max_coordinate_step / direction.cwiseAbs().maxCoeff());
         step.feasible_step = scale * evaluation->max_feasible_step(scale * direction);
         step.initial_slope = initial_slope;
-        const LineSearchContext context{energy, *evaluation, x, direction, step.feasible_step, initial_slope,
+        const LineSearchContext context{energy,
+                                        *evaluation,
+                                        x,
+                                        direction,
+                                        step.feasible_step,
+                                        initial_slope,
                                         on_iteration ? &step.line_search_trials : nullptr};
         auto search = step.feasible_step > 0. ? line_search->search(context) : LineSearchResult{};
         step.line_search_evaluations = search.evaluations;

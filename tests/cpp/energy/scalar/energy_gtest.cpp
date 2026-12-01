@@ -264,7 +264,8 @@ TEST(EnergyEvaluation, FactoryMustReturnTheRequestedModelAndPoint) {
     struct CachedEnergy final : litepgo::energy::Energy {
         CachedEnergy() : Energy(1) {}
         std::shared_ptr<litepgo::energy::EnergyEvaluation> cached;
-        std::shared_ptr<litepgo::energy::EnergyEvaluation> make_evaluation(const litepgo::ConstVecRef& x) const override {
+        std::shared_ptr<litepgo::energy::EnergyEvaluation>
+        make_evaluation(const litepgo::ConstVecRef& x) const override {
             return cached ? cached : Energy::make_evaluation(x);
         }
     } model, other;

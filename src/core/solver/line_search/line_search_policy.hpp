@@ -4,8 +4,8 @@
 
 #include <memory>
 #include <optional>
-#include <vector>
 #include <stdexcept>
+#include <vector>
 
 namespace litepgo::energy {
 class Energy;

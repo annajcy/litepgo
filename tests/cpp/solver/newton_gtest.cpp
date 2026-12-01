@@ -1,8 +1,8 @@
 #include "../testing/element_formula_energy.hpp"
 #include "litepgo/fem/response/interpolated_response.hpp"
-#include "litepgo/solver/newton.hpp"
 #include "litepgo/solver/lbfgs.hpp"
 #include "litepgo/solver/line_search/monotone_line_search.hpp"
+#include "litepgo/solver/newton.hpp"
 
 #include "litepgo/dof/constant_dof_map.hpp"
 #include "litepgo/energy/response/affine_response.hpp"

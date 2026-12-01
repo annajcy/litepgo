@@ -9,7 +9,8 @@ inline std::optional<StridedVecRef> batch_vector_view(energy::BatchMatrix* outpu
         return std::nullopt;
     return StridedVecRef(Eigen::Map<Vec>(energy::detail::element_data(*output, batch, 1), output->cols()));
 }
-inline std::optional<StridedMatRef> batch_matrix_view(energy::BatchMatrix* output, Eigen::Index batch, Eigen::Index rows) {
+inline std::optional<StridedMatRef> batch_matrix_view(energy::BatchMatrix* output, Eigen::Index batch,
+                                                      Eigen::Index rows) {
     if (!output)
         return std::nullopt;
     Eigen::Map<Eigen::MatrixXd, 0, Eigen::Stride<Eigen::Dynamic, Eigen::Dynamic>> block(

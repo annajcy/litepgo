@@ -1,6 +1,6 @@
 #pragma once
-#include "litepgo/energy/batch_matrix.hpp"
 #include "litepgo/dof/response_assembler.hpp"
+#include "litepgo/energy/batch_matrix.hpp"
 #include "litepgo/energy/response/fixed_pattern_response.hpp"
 #include <atomic>
 #include <utility>

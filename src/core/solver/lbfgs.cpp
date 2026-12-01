@@ -106,8 +106,8 @@ LBFGSResult lbfgs_solve(const energy::Energy& energy, const dof::DofReduction& f
         }
         start = Clock::now();
         std::vector<LineSearchTrial> trials;
-        const LineSearchContext context{energy, *evaluation, result.x, full, cap * feasible, slope,
-                                        on_iteration ? &trials : nullptr};
+        const LineSearchContext context{
+            energy, *evaluation, result.x, full, cap * feasible, slope, on_iteration ? &trials : nullptr};
         const auto search = policy->search(context);
         auto next = search.accepted_position(context);
         result.line_search_seconds += seconds_since(start);

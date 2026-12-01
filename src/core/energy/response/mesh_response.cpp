@@ -49,8 +49,8 @@ Vec MeshResponse::eval_impl(const ConstVecRef& x, SpMat* J) {
              (jacobians.rows() != count * output_size || jacobians.cols() != input_size || !jacobians.allFinite())))
             throw std::logic_error("MeshResponse: invalid batch outputs");
         for (Eigen::Index b = 0; b < count; ++b) {
-            views_[ids[b]] = dof::ResponseAssembler::ElementView(detail::element_vector(&values, b),
-                detail::element_matrix(J ? &jacobians : nullptr, b, output_size));
+            views_[ids[b]] = dof::ResponseAssembler::ElementView(
+                detail::element_vector(&values, b), detail::element_matrix(J ? &jacobians : nullptr, b, output_size));
         }
     });
     Vec result;

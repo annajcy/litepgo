@@ -16,8 +16,8 @@ inline int run_contact_benchmark(const litepgo::mesh::TriangleMesh& surface,
                                  const std::shared_ptr<litepgo::energy::Energy>& elastic,
                                  const std::shared_ptr<litepgo::energy::Energy>& pulling,
                                  const litepgo::dof::DofReduction& fixed, const litepgo::Vec& initial,
-                                 const litepgo::solver::NewtonOptions& options, litepgo::solver::AbsoluteConvergence convergence,
-                                 double dhat, double kappa,
+                                 const litepgo::solver::NewtonOptions& options,
+                                 litepgo::solver::AbsoluteConvergence convergence, double dhat, double kappa,
                                  const std::filesystem::path& output, int thread_count = 1, int repetitions = 5) {
     using namespace litepgo;
     if (std::string(LITEPGO_BENCHMARK_BUILD_TYPE) != "Release")
@@ -36,8 +36,7 @@ inline int run_contact_benchmark(const litepgo::mesh::TriangleMesh& surface,
          << "\neigen=" << info.eigen_version << "\ntbb=" << info.tbb_runtime_version
          << "\nipctk=" << info.ipc_toolkit_version << "\ndofs=" << initial.size()
          << "\nsurface_vertices=" << surface.topology.num_vertices() << "\ndhat=" << dhat << "\nkappa=" << kappa
-         << "\ngradient_tolerance=" << convergence.tolerance() << "\nmax_iterations=" << options.max_iterations
-         << "\n";
+         << "\ngradient_tolerance=" << convergence.tolerance() << "\nmax_iterations=" << options.max_iterations << "\n";
 #if defined(LITEPGO_HAS_ACCELERATE)
     meta << "solver=AccelerateLLT\n";
 #elif defined(LITEPGO_HAS_MKL)
