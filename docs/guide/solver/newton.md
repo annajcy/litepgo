@@ -64,8 +64,11 @@ trial position before using its derivatives. In Python, pass one of
 the two built-in policies to `NewtonOptions`. Both accept `max_trials` (default
 30, including the initial trial) and `shrink_factor` (default 0.5, applied after
 each rejection). Armijo additionally accepts `c1`.
-A trial that returns a nonfinite scalar energy
-consumes one trial and backtracks. Its diagnostic decision is `nonfinite_trial`.
+With an iteration callback, both policies record each attempted step in order.
+Trials may report `accepted`, `insufficient_decrease`, or `nonfinite_trial`.
+A trial whose coordinates round back to the current point reports
+`unchanged_coordinates` and stops the search without an energy evaluation.
+A nonfinite trial energy consumes one evaluation and backtracks.
 A nonfinite starting energy raises `energy.NonfiniteEnergy`.
 
 | Option | Default | Meaning |

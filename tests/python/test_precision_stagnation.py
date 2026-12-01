@@ -161,7 +161,11 @@ def test_overflowing_trial_backtracks_but_invalid_start_is_an_error(policy):
     assert result.status == solver.NewtonStatus.Converged
     assert steps[0].step == 1/128
     assert steps[0].line_search_evaluations == 8
-    assert steps[0].line_search_trials[0].decision == 'nonfinite_trial'
+    trials = steps[0].line_search_trials
+    assert len(trials) == steps[0].line_search_evaluations
+    assert trials[0].decision == 'nonfinite_trial'
+    assert trials[-2].decision == 'insufficient_decrease'
+    assert trials[-1].decision == 'accepted' and trials[-1].alpha == steps[0].step
     assert result.x[0] == pytest.approx(np.log(800))
 
     result, steps = run(Exponential(), x=0., line_search=policy(max_trials=1))
@@ -169,3 +173,11 @@ def test_overflowing_trial_backtracks_but_invalid_start_is_an_error(policy):
     assert result.x[0] == 0. and steps[0].line_search_evaluations == 1
     with pytest.raises(energy.NonfiniteEnergy):
         run(Exponential(), x=799., line_search=policy())
+
+@pytest.mark.parametrize('policy', [solver.ArmijoLineSearch, solver.MonotoneLineSearch])
+def test_unchanged_trial_is_reported_without_evaluating(policy):
+    result, steps = run(Scalar(), line_search=policy())
+    assert result.status == solver.NewtonStatus.PrecisionStagnation
+    assert steps[0].line_search_evaluations == 0
+    trial, = steps[0].line_search_trials
+    assert trial.decision == 'unchanged_coordinates' and trial.alpha == 1.
