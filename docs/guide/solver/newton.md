@@ -26,8 +26,10 @@ backtrack from this feasible bound with the same shrink factor and trial budget.
 noise.
 
 `ArmijoLineSearch(c1=1e-4)` accepts a feasible trial when
-`E(trial) - E(current) <= c1 * alpha * dot(g, d)`. It evaluates the
-endpoint energy at each trial and backtracks until it finds sufficient decrease.
+`E(trial) - E(current) <= c1 * alpha * dot(g, d)`. It obtains the left-hand
+side from `current.energy_change_to(trial)`. For a mesh, this preserves local
+changes smaller than the spacing between representable totals. Newton and
+L-BFGS both use this comparison when configured with Armijo.
 
 Domain errors from an evaluation propagate
 immediately; feasible-step bounds must therefore match the energy's domain.

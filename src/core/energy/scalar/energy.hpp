@@ -19,6 +19,8 @@ class EnergyEvaluation {
     EnergyEvaluation(const EnergyEvaluation&) = delete;
     EnergyEvaluation& operator=(const EnergyEvaluation&) = delete;
     double value();
+    // Signed change from this evaluation to trial, both from the same model.
+    double energy_change_to(EnergyEvaluation& trial);
     Vec gradient();
     SpMat hessian();
     SpMat projected_hessian();
@@ -29,6 +31,7 @@ class EnergyEvaluation {
     EnergyEvaluation(const Energy& energy, const ConstVecRef& x);
     virtual EnergyValues compute(bool gradient, bool hessian);
     virtual EnergyValues compute_projected();
+    virtual double compute_energy_change_to(EnergyEvaluation& trial);
     virtual double feasible_step_impl(const ConstVecRef& direction) const;
     const Energy& energy_;
     const Vec x_;

@@ -72,6 +72,19 @@ double EnergyEvaluation::value() {
         save(compute(false, false), false, false, false);
     return *value_;
 }
+double EnergyEvaluation::energy_change_to(EnergyEvaluation& trial) {
+    if (&energy_ != &trial.energy_)
+        throw std::invalid_argument("EnergyEvaluation: energy change requires the same model");
+    value();
+    trial.value();
+    const double delta = compute_energy_change_to(trial);
+    if (!std::isfinite(delta))
+        throw NonfiniteEnergy{};
+    return delta;
+}
+double EnergyEvaluation::compute_energy_change_to(EnergyEvaluation& trial) {
+    return trial.value() - value();
+}
 Vec EnergyEvaluation::gradient() {
     return detail::EvaluationAccess::gradient(*this);
 }

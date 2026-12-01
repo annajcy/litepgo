@@ -19,8 +19,8 @@ class SparseEnergy : public Energy {
     // Overwrite every requested entry while preserving the prepared structure.
     virtual double eval_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian) const = 0;
 
-  private:
-    EnergyValues eval_impl(const ConstVecRef& x, bool gradient, bool hessian) const final {
+    template <class Fill>
+    EnergyValues assemble_sparse(const ConstVecRef& x, bool gradient, bool hessian, Fill fill) const {
         EnergyValues result{0, std::nullopt, std::nullopt};
         if (gradient)
             result.gradient.emplace(num_dofs());
@@ -29,12 +29,17 @@ class SparseEnergy : public Energy {
 #ifndef NDEBUG
         const auto pattern = result.hessian;
 #endif
-        result.value = eval_values(x, gradient ? &*result.gradient : nullptr, hessian ? &*result.hessian : nullptr);
+        result.value = fill(gradient ? &*result.gradient : nullptr, hessian ? &*result.hessian : nullptr);
 #ifndef NDEBUG
         if (hessian && !linalg::same_pattern(*result.hessian, *pattern))
             throw std::logic_error("Energy: Hessian structure changed during evaluation");
 #endif
         return result;
+    }
+
+  private:
+    EnergyValues eval_impl(const ConstVecRef& x, bool gradient, bool hessian) const final {
+        return assemble_sparse(x, gradient, hessian, [&](Vec* g, SpMat* H) { return eval_values(x, g, H); });
     }
 };
 } // namespace litepgo::energy::detail

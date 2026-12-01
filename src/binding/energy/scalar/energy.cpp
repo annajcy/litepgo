@@ -12,6 +12,8 @@ void bind_energy(nb::module_& m) {
     nb::class_<EnergyEvaluation>(m, "EnergyEvaluation")
         .def_prop_ro("num_dofs", &EnergyEvaluation::num_dofs)
         .def_prop_ro("value", &EnergyEvaluation::value, nb::call_guard<nb::gil_scoped_release>())
+        .def("energy_change_to", &EnergyEvaluation::energy_change_to, "trial"_a,
+             nb::call_guard<nb::gil_scoped_release>())
         .def("gradient", &EnergyEvaluation::gradient, nb::call_guard<nb::gil_scoped_release>())
         .def("hessian", &EnergyEvaluation::hessian, nb::call_guard<nb::gil_scoped_release>())
         .def("projected_hessian", &EnergyEvaluation::projected_hessian, nb::call_guard<nb::gil_scoped_release>())

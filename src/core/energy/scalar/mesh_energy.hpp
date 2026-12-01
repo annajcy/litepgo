@@ -36,18 +36,19 @@ class MeshEnergy : public FixedPatternEnergy {
     MeshEnergy(dof::EnergyAssembler assembler, int batch_size);
     void gather(const std::vector<int>& ids, const ConstVecRef& x, BatchMatrix& result) const;
     double eval_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian) const override;
-    energy::EnergyValues eval_projected_values(const ConstVecRef& x, energy::EnergyEvaluation&) const override;
-    double assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian, bool project) const;
+    // Each evaluation retains the values of its own elements.
+    class Evaluation;
+    std::shared_ptr<EnergyEvaluation> make_evaluation(const ConstVecRef& x) const override;
+    double assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian, bool project,
+                           std::vector<double>& element_values) const;
     double feasible_step(const ConstVecRef& x, const ConstVecRef& dx) const override;
     dof::EnergyAssembler assembler_;
     struct Batch {
         std::vector<int> ids;
         BatchMatrix inputs, gradient, hessian, delta;
-        Vec values;
     };
     mutable std::atomic<bool> busy_ = false;
     mutable std::vector<Batch> batches_;
-    mutable std::vector<double> values_;
     mutable std::vector<dof::EnergyAssembler::ElementView> views_;
 };
 } // namespace litepgo::energy

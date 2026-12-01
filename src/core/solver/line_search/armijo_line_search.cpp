@@ -15,7 +15,7 @@ ArmijoLineSearch::ArmijoLineSearch(double c1, int max_trials, double shrink_fact
 }
 
 LineSearchResult ArmijoLineSearch::search(const LineSearchContext& ctx) const {
-    const double current_energy = ctx.current.value();
+    ctx.current.value(); // Invalid base energy must propagate before trying smaller steps.
     double alpha = ctx.max_alpha;
     Vec trial(ctx.x.size());
     LineSearchResult result;
@@ -32,7 +32,7 @@ LineSearchResult ArmijoLineSearch::search(const LineSearchContext& ctx) const {
             ctx.trials->push_back({alpha, std::numeric_limits<double>::quiet_NaN(), change_bound, "nonfinite_trial"});
         try {
             auto evaluation = ctx.energy.evaluate(trial);
-            const double delta = evaluation->value() - current_energy;
+            const double delta = ctx.current.energy_change_to(*evaluation);
             const bool sufficient = delta <= change_bound;
             if (ctx.trials) {
                 ctx.trials->back().energy_change = delta;

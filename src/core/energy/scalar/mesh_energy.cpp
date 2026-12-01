@@ -1,6 +1,7 @@
 #include "litepgo/energy/scalar/mesh_energy.hpp"
 #include "litepgo/energy/scalar/nonfinite_energy.hpp"
 #include "litepgo/common/busy_scope.hpp"
+#include "litepgo/energy/scalar/detail/compensated_sum.hpp"
 #include <Eigen/Eigenvalues>
 #include <algorithm>
 #include <cmath>
@@ -38,7 +39,6 @@ MeshEnergy::MeshEnergy(dof::EnergyAssembler assembler, int batch_size)
     for (const auto& [size, ids] : groups)
         for (std::size_t begin = 0; begin < ids.size(); begin += batch_size)
             batches_.push_back({.ids = {ids.begin() + begin, ids.begin() + std::min(ids.size(), begin + batch_size)}});
-    values_.resize(assembler_.num_elements());
     views_.resize(assembler_.num_elements());
 }
 void MeshEnergy::gather(const std::vector<int>& ids, const ConstVecRef& x, BatchMatrix& result) const {
@@ -46,15 +46,47 @@ void MeshEnergy::gather(const std::vector<int>& ids, const ConstVecRef& x, Batch
     for (std::size_t b = 0; b < ids.size(); ++b)
         result.row(b) = x(assembler_.dof_indices(ids[b])).transpose();
 }
+class MeshEnergy::Evaluation final : public EnergyEvaluation {
+  public:
+    Evaluation(const MeshEnergy& model, const ConstVecRef& x) : EnergyEvaluation(model, x), model_(model) {}
+
+  private:
+    EnergyValues compute(bool gradient, bool hessian) override {
+        return assemble(gradient, hessian, false);
+    }
+    EnergyValues compute_projected() override {
+        return assemble(true, true, true);
+    }
+    EnergyValues assemble(bool gradient, bool hessian, bool project) {
+        std::vector<double> values;
+        auto result = model_.assemble_sparse(x_, gradient, hessian, [&](Vec* g, SpMat* H) {
+            return model_.assemble_values(x_, g, H, project, values);
+        });
+        // Keep the elements corresponding to the first published scalar value.
+        if (element_values_.empty())
+            element_values_ = std::move(values);
+        return result;
+    }
+    double compute_energy_change_to(EnergyEvaluation& trial) override {
+        const auto& end = dynamic_cast<Evaluation&>(trial).element_values_;
+        detail::CompensatedSum delta;
+        for (size_t e = 0; e < end.size(); ++e)
+            delta.add(end[e] - element_values_[e]);
+        return delta.value();
+    }
+    const MeshEnergy& model_;
+    std::vector<double> element_values_;
+};
+std::shared_ptr<EnergyEvaluation> MeshEnergy::make_evaluation(const ConstVecRef& x) const {
+    return std::make_shared<Evaluation>(*this, x);
+}
 double MeshEnergy::eval_values(const ConstVecRef& x, Vec* g, SpMat* H) const {
-    return assemble_values(x, g, H, false);
+    std::vector<double> values;
+    return assemble_values(x, g, H, false, values);
 }
-energy::EnergyValues MeshEnergy::eval_projected_values(const ConstVecRef& x, energy::EnergyEvaluation&) const {
-    energy::EnergyValues result{0., Vec(num_dofs()), make_hessian_pattern(x)};
-    result.value = assemble_values(x, &*result.gradient, &*result.hessian, true);
-    return result;
-}
-double MeshEnergy::assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian, bool project) const {
+double MeshEnergy::assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian, bool project,
+                                   std::vector<double>& element_values) const {
+    element_values.resize(assembler_.num_elements());
     ::litepgo::detail::BusyScope scope(busy_, "MeshEnergy");
     tbb::parallel_for(std::size_t(0), batches_.size(), [&](std::size_t k) {
         auto& data = batches_[k];
@@ -69,8 +101,7 @@ double MeshEnergy::assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* h
             g.setConstant(count, n, nan);
         if (hessian)
             H.setConstant(count * n, n, nan);
-        data.values = eval_batch(ids, inputs, gradient ? &g : nullptr, hessian ? &H : nullptr);
-        const auto& values = data.values;
+        const Vec values = eval_batch(ids, inputs, gradient ? &g : nullptr, hessian ? &H : nullptr);
         if (values.size() != count ||
             (gradient && (g.rows() != count || g.cols() != n || !g.allFinite())) ||
             (hessian && (H.rows() != count * n || H.cols() != n || !H.allFinite())))
@@ -79,7 +110,7 @@ double MeshEnergy::assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* h
             throw NonfiniteEnergy{};
         for (Eigen::Index b = 0; b < count; ++b) {
             const int e = ids[b];
-            values_[e] = values[b];
+            element_values[e] = values[b];
             if (hessian && project)
                 project_local_hessian(H.middleRows(b * n, n));
             if (gradient || hessian) {
@@ -91,7 +122,7 @@ double MeshEnergy::assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* h
         }
     });
     assembler_.assemble(views_, gradient, hessian);
-    const double value = std::accumulate(values_.begin(), values_.end(), 0.);
+    const double value = std::accumulate(element_values.begin(), element_values.end(), 0.);
     if (!std::isfinite(value))
         throw NonfiniteEnergy{};
     return value;

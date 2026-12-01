@@ -1,6 +1,7 @@
 #include "litepgo/energy/scalar/weighted_sum_energy.hpp"
 
 #include "litepgo/common/busy_scope.hpp"
+#include "litepgo/energy/scalar/detail/compensated_sum.hpp"
 #include "litepgo/energy/scalar/detail/evaluation_access.hpp"
 #include "litepgo/linalg/sparse_pattern.hpp"
 
@@ -81,6 +82,13 @@ class WeightedSumEnergy::Evaluation final : public EnergyEvaluation {
     }
 
   private:
+    double compute_energy_change_to(EnergyEvaluation& trial) override {
+        auto& end = dynamic_cast<Evaluation&>(trial);
+        detail::CompensatedSum delta;
+        for (size_t i = 0; i < children_.size(); ++i)
+            delta.add(model_.terms_[i].weight * children_[i]->energy_change_to(*end.children_[i]));
+        return delta.value();
+    }
     double feasible_step_impl(const ConstVecRef& dx) const override {
         double alpha = 1.;
         for (const auto& child : children_)

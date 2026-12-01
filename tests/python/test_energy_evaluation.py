@@ -165,3 +165,70 @@ def test_nested_mapped_inputs_survive_mutation_and_interleaved_destruction(proje
     np.testing.assert_allclose(H.toarray(), T.T @ A @ T)
     np.testing.assert_allclose(state.value, .5 * expected_x @ A @ expected_x)
     np.testing.assert_allclose(state.projected_hessian().toarray(), H.toarray())
+
+
+class OffsetMesh(energy.MeshEnergy):
+    """Two elements, one constant and one unit spring on the same DOF."""
+    def __init__(self):
+        from litepgo.dof import StencilDofMap
+        super().__init__(StencilDofMap(1, [[0], [0]], 1), batch_size=2)
+        self.calls = 0
+
+    def eval_batch(self, ids, x, need_gradient, need_hessian):
+        self.calls += 1
+        spring = (np.asarray(ids) == 1).astype(float)
+        values = np.where(spring, 0.5 * x[:, 0]**2, 2.0**57)
+        return (values, spring[:, None] * x if need_gradient else None,
+                spring[:, None] if need_hessian else None)
+
+
+def test_element_changes_survive_interleaved_trials_and_derivative_requests():
+    mesh = OffsetMesh()
+    base, half, end = [mesh.evaluate(np.array([v])) for v in (1., .5, 0.)]
+    base.projected_hessian()
+    assert end.value == half.value == base.value
+    half.hessian()
+    calls = mesh.calls
+    assert base.energy_change_to(end) == -.5
+    assert base.energy_change_to(half) == -.375
+    assert half.energy_change_to(end) == -.125
+    assert end.energy_change_to(base) == .5
+    assert end.energy_change_to(end) == 0.
+    assert mesh.calls == calls
+
+
+def test_nested_mapped_and_signed_weighted_energy_changes():
+    mesh = OffsetMesh()
+    mapped = energy.AffineMappedEnergy(mesh, np.array([[2.]]), np.array([1.]))
+    scalar = Counted(np.eye(1))
+    model = energy.WeightedSumEnergy([(mapped, 2.), (scalar, -1.)])
+    base, end = [model.evaluate(np.array([v])) for v in (0., 1.)]
+    # Mapped spring 1 -> 3, scalar spring 0 -> 1.
+    assert end.value == base.value
+    assert base.energy_change_to(end) == 7.5
+    assert end.energy_change_to(base) == -7.5
+    with pytest.raises(ValueError, match="same model"):
+        base.energy_change_to(mesh.evaluate(np.zeros(1)))
+
+
+@pytest.mark.parametrize(("c1", "step"), [(1e-4, 1.), (.75, .5)])
+def test_armijo_uses_element_differences_even_when_totals_round_equal(c1, step):
+    from litepgo import dof, solver
+    mesh = OffsetMesh()
+    iterations = []
+    solver.newton_solve(
+        mesh, dof.DofReduction(1, []), np.ones(1),
+        solver.NewtonOptions(max_iterations=1, line_search=solver.ArmijoLineSearch(c1=c1)),
+        convergence=solver.AbsoluteConvergence(1e-12), on_iteration=iterations.append,
+    )
+    assert iterations[0].step == step
+    assert iterations[0].line_search_evaluations == (1 if step == 1. else 2)
+
+
+def test_weighted_delta_retains_small_term_when_large_changes_cancel():
+    spring = Counted(np.eye(1))
+    model = energy.WeightedSumEnergy([(spring, 2.**56), (spring, 1.), (spring, -2.**56)])
+    base = model.evaluate(np.zeros(1))
+    end = model.evaluate(np.ones(1))
+    assert base.energy_change_to(end) == .5
+    assert end.energy_change_to(base) == -.5

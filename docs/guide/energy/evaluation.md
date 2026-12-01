@@ -21,6 +21,7 @@ caches results on demand:
 | Python call | Result | Shape |
 | --- | --- | --- |
 | `e.value` | $E(x)$ | scalar |
+| `e.energy_change_to(trial)` | $E(x_{trial})-E(x)$ for evaluations from the same model | scalar |
 | `e.gradient()` | exact gradient | `(n,)` |
 | `e.hessian()` | exact Hessian | `(n,n)` |
 | `e.projected_hessian()` | symmetric PSD optimization approximation | `(n,n)` |
@@ -32,6 +33,15 @@ matrices own their data. Repeated requests reuse this evaluation's cached result
 Native composition and solver internals read the cached derivatives by const
 reference; this does not change the owning results returned by the public C++
 and Python methods. Cached storage stays valid for the evaluation's lifetime.
+
+For an energy difference, call `base.energy_change_to(trial)` (C++ uses the
+same method name). A mesh evaluation retains one double per element after its
+first value or derivative request. It subtracts matching element values and
+sums the differences with compensated summation in element order. Multiple
+trial points can reuse the same base evaluation. An affine map delegates to
+its child at the mapped endpoints. A weighted sum combines signed, weighted
+child differences. Other energies default to subtracting their cached scalar
+values. Precision within each leaf still depends on its energy kernel.
 
 Every evaluation owns an independent input snapshot, including weighted-sum
 children. Affine-mapped children own the transformed input `T*x+b`. Changing or
