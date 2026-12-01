@@ -86,7 +86,10 @@ Each evaluation solves from the configured initial state once and retains the
 converged displacement. Products use one directional or adjoint right-hand-side
 solve and reuse the exact stiffness factorization, without forming the state
 Jacobian. Force response direct products also avoid assembling `B`.
-The full state-Jacobian structure is allocated only for `evaluation.jacobian()`.
+Only `evaluation.jacobian()` allocates the full state Jacobian. Its CSC matrix
+stores one entry per free DOF per parameter, including numerical zeros. The
+product of those counts must fit in a sparse index (32-bit signed integer).
+Use JVP or VJP for a single direction or observation weight.
 Gauss–Newton can request that explicit matrix through the same evaluation.
 
 ## Reactions and combined measurements

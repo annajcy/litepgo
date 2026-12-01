@@ -4,6 +4,7 @@
 #include "litepgo/linalg/sparse_solver/auto_sparse_solver.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -114,18 +115,32 @@ class StaticEquilibriumResponse::Evaluation final : public energy::ResponseEvalu
     }
 
     SpMat jacobian_impl() override {
+        const auto& fixed = setup_->fixed;
+        const int nfree = fixed.num_free();
+        if (nfree > std::numeric_limits<SpMat::StorageIndex>::max() / num_inputs())
+            throw std::overflow_error(
+                "StaticEquilibriumResponse: explicit Jacobian exceeds sparse index range; use JVP or VJP");
         SpMat J(num_outputs(), num_inputs());
         auto* tangent = linearization();
         if (!tangent)
             return J;
-        const auto& fixed = setup_->fixed;
+
         const SpMat B = tangent->force().jacobian();
+        Vec rhs(nfree);
+        J.reserve(nfree * num_inputs());
         for (int c = 0; c < num_inputs(); ++c) {
-            const Vec du = tangent->solve(-fixed.reduce(Vec(B.col(c))));
-            for (int i = 0; i < fixed.num_free(); ++i)
-                J.insert(fixed.free_dofs()[i], c) = du[i];
+            rhs.setZero();
+            for (SpMat::InnerIterator entry(B, c); entry; ++entry) {
+                const int i = fixed.free_index(static_cast<int>(entry.row()));
+                if (i >= 0)
+                    rhs[i] = -entry.value();
+            }
+            const Vec du = tangent->solve(rhs);
+            J.startVec(c);
+            for (int i = 0; i < nfree; ++i)
+                J.insertBack(fixed.free_dofs()[i], c) = du[i];
         }
-        J.makeCompressed();
+        J.finalize();
         return J;
     }
 

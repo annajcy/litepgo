@@ -391,3 +391,18 @@ def test_sensitivity_residual_check_handles_large_directions():
         else:
             residual = K @ actual - direction
             assert np.linalg.norm(residual) <= 1e-8 * (1. / scale + np.linalg.norm(direction))
+
+
+def test_oversized_explicit_jacobian_fails_before_solving():
+    import pytest
+
+    # Storing every free row in every parameter column exceeds the CSC index range.
+    n = 46341
+
+    def unexpected_factory(_):
+        raise AssertionError("should reject the requested matrix size first")
+
+    eq = solver.StaticEquilibriumResponse(n, dof.DofReduction(n, []), np.zeros(n), solver.NewtonOptions(),
+                                          unexpected_factory, unexpected_factory, convergence=AbsoluteConvergence(1e-12))
+    with pytest.raises(OverflowError, match="explicit Jacobian"):
+        eq.evaluate(np.zeros(n)).jacobian()
