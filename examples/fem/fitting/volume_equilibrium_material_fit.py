@@ -95,16 +95,15 @@ def reaction(problem, theta, axis, strain, need_jacobian):
     J = evaluation.jacobian() if need_jacobian else None
     displacement = evaluation.value
     problem.solves += 1
-    elastic = problem.make_energy(theta)
-    force = elastic.evaluate(displacement).gradient()[loaded].sum()
-    if not need_jacobian:
-        return force, None
-    # Total reaction derivative: direct material dependence plus equilibrium motion.
-    force_derivative = (
-        problem.make_response(displacement).evaluate(theta).jacobian()
-        + elastic.evaluate(displacement).hessian() @ J
-    )
-    return force, np.asarray(force_derivative[loaded].sum(axis=0)).ravel()
+    pose = problem.make_energy(theta).evaluate(displacement)
+    derivative = None
+    if need_jacobian:
+        # Total reaction derivative: direct material dependence plus equilibrium motion.
+        force_derivative = (
+            problem.make_response(displacement).evaluate(theta).jacobian() + pose.hessian() @ J
+        )
+        derivative = np.asarray(force_derivative[loaded].sum(axis=0)).ravel()
+    return pose.gradient()[loaded].sum(), derivative
 
 
 def measurements(measure, theta, need_jacobian):
