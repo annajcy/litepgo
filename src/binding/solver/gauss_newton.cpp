@@ -39,7 +39,7 @@ void bind_gauss_newton(nb::module_& m) {
         .def_ro("status", &GaussNewtonResult::status);
     m.def(
         "gauss_newton_solve",
-        [](energy::Response& residual, const ConstVecRef& initial, const GaussNewtonOptions& options,
+        [](const energy::Response& residual, const ConstVecRef& initial, const GaussNewtonOptions& options,
            linalg::SparseSolver* linear_solver) {
             nb::gil_scoped_release release;
             if (linear_solver)

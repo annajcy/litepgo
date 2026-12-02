@@ -27,7 +27,7 @@ class StaticEquilibriumResponse : public energy::Response {
     }
 
   private:
-    std::shared_ptr<energy::ResponseEvaluation> make_evaluation(const ConstVecRef& p) override;
+    std::shared_ptr<energy::ResponseEvaluation> make_evaluation(const ConstVecRef& p) const override;
     class Evaluation;
     struct Setup {
         int num_parameters;

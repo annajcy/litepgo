@@ -45,20 +45,20 @@ void bind_dynamic_pattern_response(nb::module_& m) {
     nb::class_<DynamicPatternResponse, Response, PyDynamicResponse>(m, "DynamicPatternResponse")
         .def(
             "hessian_pattern_at",
-            [](DynamicPatternResponse& r, const ConstVecRef& x) {
+            [](const DynamicPatternResponse& r, const ConstVecRef& x) {
                 return dynamic_cast<const PyDynamicResponse&>(r).default_hessian_pattern(x);
             },
             "x"_a)
         .def(
             "jvp_at",
-            [](DynamicPatternResponse& r, const ConstVecRef& x, const ConstVecRef& d) {
-                return dynamic_cast<PyResponse<DynamicPatternResponse>&>(r).default_jvp(x, d);
+            [](const DynamicPatternResponse& r, const ConstVecRef& x, const ConstVecRef& d) {
+                return dynamic_cast<const PyResponse<DynamicPatternResponse>&>(r).default_jvp(x, d);
             },
             "x"_a, "dx"_a)
         .def(
             "vjp_at",
-            [](DynamicPatternResponse& r, const ConstVecRef& x, const ConstVecRef& d) {
-                return dynamic_cast<PyResponse<DynamicPatternResponse>&>(r).default_vjp(x, d);
+            [](const DynamicPatternResponse& r, const ConstVecRef& x, const ConstVecRef& d) {
+                return dynamic_cast<const PyResponse<DynamicPatternResponse>&>(r).default_vjp(x, d);
             },
             "x"_a, "weights"_a)
         .def(nb::init<int, int>(), "num_inputs"_a, "num_outputs"_a,

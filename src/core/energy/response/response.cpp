@@ -22,7 +22,7 @@ void ResponseEvaluation::save_value(Vec v) {
     if (!value_)
         value_ = std::move(v);
 }
-const Vec& ResponseEvaluation::value() {
+Vec ResponseEvaluation::value() {
     if (!value_)
         save_value(value_impl());
     return *value_;
@@ -69,7 +69,7 @@ Vec ResponseEvaluation::vjp_impl(const ConstVecRef& w) {
 }
 class PointEvaluation final : public ResponseEvaluation {
   public:
-    PointEvaluation(Response& response, const ConstVecRef& x)
+    PointEvaluation(const Response& response, const ConstVecRef& x)
         : ResponseEvaluation(response.num_inputs(), response.num_outputs()), response_(response), x_(x) {}
     bool has_hessian() const override {
         return response_.has_hessian();
@@ -93,33 +93,33 @@ class PointEvaluation final : public ResponseEvaluation {
     Vec vjp_impl(const ConstVecRef& w) override {
         return response_.vjp_at(x_, w);
     }
-    Response& response_;
+    const Response& response_;
     Vec x_;
 };
-std::shared_ptr<ResponseEvaluation> Response::evaluate(const ConstVecRef& x) {
+std::shared_ptr<ResponseEvaluation> Response::evaluate(const ConstVecRef& x) const {
     check_vector(x, num_inputs(), "Response: invalid input");
     auto state = make_evaluation(x);
     if (!state || state->num_inputs() != num_inputs() || state->num_outputs() != num_outputs())
         throw std::logic_error("Response: invalid evaluation");
     return state;
 }
-std::shared_ptr<ResponseEvaluation> Response::make_evaluation(const ConstVecRef& x) {
+std::shared_ptr<ResponseEvaluation> Response::make_evaluation(const ConstVecRef& x) const {
     return std::make_shared<PointEvaluation>(*this, x);
 }
-Vec Response::value_at(const ConstVecRef&) {
+Vec Response::value_at(const ConstVecRef&) const {
     throw std::logic_error("Response: missing value implementation");
 }
-std::pair<Vec, SpMat> Response::value_jacobian_at(const ConstVecRef&) {
+std::pair<Vec, SpMat> Response::value_jacobian_at(const ConstVecRef&) const {
     throw std::logic_error("Response: missing Jacobian implementation");
 }
-SpMat Response::hessian_at(const ConstVecRef&, const ConstVecRef&) {
+SpMat Response::hessian_at(const ConstVecRef&, const ConstVecRef&) const {
     throw std::logic_error("Response does not implement Hessians");
 }
-Vec Response::jvp_at(const ConstVecRef& x, const ConstVecRef& d) {
+Vec Response::jvp_at(const ConstVecRef& x, const ConstVecRef& d) const {
     check_vector(d, num_inputs(), "Response: invalid jvp direction");
     return evaluate(x)->jacobian() * d;
 }
-Vec Response::vjp_at(const ConstVecRef& x, const ConstVecRef& w) {
+Vec Response::vjp_at(const ConstVecRef& x, const ConstVecRef& w) const {
     check_vector(w, num_outputs(), "Response: invalid output weights");
     return evaluate(x)->jacobian().transpose() * w;
 }

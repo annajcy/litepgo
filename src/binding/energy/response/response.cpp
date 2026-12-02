@@ -8,8 +8,7 @@ using namespace nb::literals;
 namespace litepgo::energy::binding {
 void bind_response(nb::module_& m) {
     nb::class_<ResponseEvaluation>(m, "ResponseEvaluation")
-        .def_prop_ro(
-            "value", [](ResponseEvaluation& e) { return Vec(e.value()); }, nb::call_guard<nb::gil_scoped_release>())
+        .def_prop_ro("value", &ResponseEvaluation::value, nb::call_guard<nb::gil_scoped_release>())
         .def_prop_ro("num_inputs", &ResponseEvaluation::num_inputs)
         .def_prop_ro("num_outputs", &ResponseEvaluation::num_outputs)
         .def_prop_ro("has_hessian", &ResponseEvaluation::has_hessian)

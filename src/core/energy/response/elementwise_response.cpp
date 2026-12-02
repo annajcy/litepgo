@@ -10,7 +10,7 @@ Vec gather(const dof::ResponseAssembler& assembler, int e, const ConstVecRef& x)
 }
 class ElementwiseEvaluation final : public ResponseEvaluation {
   public:
-    ElementwiseEvaluation(const dof::ResponseAssembler& assembler, Response& transform, const ConstVecRef& x)
+    ElementwiseEvaluation(const dof::ResponseAssembler& assembler, const Response& transform, const ConstVecRef& x)
         : ResponseEvaluation(assembler.jacobian_pattern().cols(), assembler.jacobian_pattern().rows()),
           assembler_(assembler) {
         children_.reserve(assembler.num_elements());
@@ -72,7 +72,7 @@ class ElementwiseEvaluation final : public ResponseEvaluation {
 } // namespace
 ElementwiseResponse::ElementwiseResponse(dof::ResponseAssembler assembler, std::shared_ptr<Response> child)
     : assembler_(std::move(assembler)), transform_(std::move(child)) {}
-std::shared_ptr<ResponseEvaluation> ElementwiseResponse::make_evaluation(const ConstVecRef& x) {
+std::shared_ptr<ResponseEvaluation> ElementwiseResponse::make_evaluation(const ConstVecRef& x) const {
     return std::make_shared<ElementwiseEvaluation>(assembler_, *transform_, x);
 }
 } // namespace litepgo::energy

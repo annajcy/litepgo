@@ -16,7 +16,7 @@ class ComposedResponse final : public Response {
     bool has_hessian() const override;
 
   private:
-    std::shared_ptr<ResponseEvaluation> make_evaluation(const ConstVecRef& x) override;
+    std::shared_ptr<ResponseEvaluation> make_evaluation(const ConstVecRef& x) const override;
     std::shared_ptr<Response> outer_, inner_;
     int num_inputs_, num_outputs_;
 };

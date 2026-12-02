@@ -27,16 +27,16 @@ class ConstantResponse final : public FixedPatternResponse {
         return SpMat(num_outputs, num_inputs);
     }
 
-    Vec eval_impl(const ConstVecRef&, SpMat*) override {
+    Vec eval_impl(const ConstVecRef&, SpMat*) const override {
         return value_;
     }
-    Vec jvp_at(const ConstVecRef&, const ConstVecRef&) override {
+    Vec jvp_at(const ConstVecRef&, const ConstVecRef&) const override {
         return Vec::Zero(num_outputs());
     }
-    Vec vjp_at(const ConstVecRef&, const ConstVecRef&) override {
+    Vec vjp_at(const ConstVecRef&, const ConstVecRef&) const override {
         return Vec::Zero(num_inputs());
     }
-    void eval_hessian_impl(const ConstVecRef&, const ConstVecRef&, SpMat&) override {}
+    void eval_hessian_impl(const ConstVecRef&, const ConstVecRef&, SpMat&) const override {}
 
     Vec value_;
 };

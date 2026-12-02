@@ -32,7 +32,7 @@ class Residual final : public energy::FixedPatternResponse {
           force_(std::move(force)), target_(std::move(target)), scale_(scale) {}
 
   private:
-    Vec eval_impl(const ConstVecRef& p, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& p, SpMat* J) const override {
         Vec value;
         if (J) {
             auto evaluation = force_->evaluate(p);

@@ -5,13 +5,15 @@
 #include <utility>
 
 namespace litepgo::energy {
+namespace detail {
+struct ResponseEvaluationAccess;
+}
 class Response;
 // One input point. Values and derivatives are prepared on demand. Not concurrently callable.
 class ResponseEvaluation {
   public:
     virtual ~ResponseEvaluation() = default;
-    // The returned vector and its storage remain valid for the lifetime of this evaluation.
-    const Vec& value();
+    Vec value();
     SpMat jacobian();
     SpMat hessian(const ConstVecRef& weights);
     Vec jvp(const ConstVecRef& direction);
@@ -38,6 +40,7 @@ class ResponseEvaluation {
 
   private:
     friend class Response;
+    friend struct detail::ResponseEvaluationAccess;
     int inputs_, outputs_;
     bool hessian_;
     std::optional<Vec> value_;
@@ -55,16 +58,16 @@ class Response {
     virtual bool has_hessian() const {
         return false;
     }
-    std::shared_ptr<ResponseEvaluation> evaluate(const ConstVecRef& x);
+    std::shared_ptr<ResponseEvaluation> evaluate(const ConstVecRef& x) const;
 
   protected:
     Response() = default;
-    virtual std::shared_ptr<ResponseEvaluation> make_evaluation(const ConstVecRef& x);
-    virtual Vec value_at(const ConstVecRef& x);
-    virtual std::pair<Vec, SpMat> value_jacobian_at(const ConstVecRef& x);
-    virtual SpMat hessian_at(const ConstVecRef& x, const ConstVecRef& weights);
-    virtual Vec jvp_at(const ConstVecRef& x, const ConstVecRef& direction);
-    virtual Vec vjp_at(const ConstVecRef& x, const ConstVecRef& weights);
+    virtual std::shared_ptr<ResponseEvaluation> make_evaluation(const ConstVecRef& x) const;
+    virtual Vec value_at(const ConstVecRef& x) const;
+    virtual std::pair<Vec, SpMat> value_jacobian_at(const ConstVecRef& x) const;
+    virtual SpMat hessian_at(const ConstVecRef& x, const ConstVecRef& weights) const;
+    virtual Vec jvp_at(const ConstVecRef& x, const ConstVecRef& direction) const;
+    virtual Vec vjp_at(const ConstVecRef& x, const ConstVecRef& weights) const;
 
   private:
     friend class PointEvaluation;

@@ -215,13 +215,13 @@ TEST(StaticEquilibriumResponse, ResponseProductsAvoidExplicitParameterJacobian) 
         Eigen::Matrix<double, 2, 3> A = (Eigen::Matrix<double, 2, 3>() << 1, 2, -1, 3, -2, .5).finished();
 
       private:
-        Vec eval_impl(const ConstVecRef&, SpMat*) override {
+        Vec eval_impl(const ConstVecRef&, SpMat*) const override {
             throw std::logic_error("explicit B requested");
         }
-        Vec jvp_at(const ConstVecRef&, const ConstVecRef& v) override {
+        Vec jvp_at(const ConstVecRef&, const ConstVecRef& v) const override {
             return -A * v;
         }
-        Vec vjp_at(const ConstVecRef&, const ConstVecRef& w) override {
+        Vec vjp_at(const ConstVecRef&, const ConstVecRef& w) const override {
             return -A.transpose() * w;
         }
     };

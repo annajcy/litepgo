@@ -27,18 +27,18 @@ class AffineResponse final : public FixedPatternResponse {
             throw std::domain_error("AffineResponse: non-finite result");
         return result;
     }
-    Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
         if (J)
             J->coeffs() = A_.coeffs();
         return checked_result(A_ * x + offset_);
     }
-    Vec jvp_at(const ConstVecRef&, const ConstVecRef& dx) override {
+    Vec jvp_at(const ConstVecRef&, const ConstVecRef& dx) const override {
         return checked_result(A_ * dx);
     }
-    Vec vjp_at(const ConstVecRef&, const ConstVecRef& gy) override {
+    Vec vjp_at(const ConstVecRef&, const ConstVecRef& gy) const override {
         return checked_result(A_.transpose() * gy);
     }
-    void eval_hessian_impl(const ConstVecRef&, const ConstVecRef&, SpMat&) override {}
+    void eval_hessian_impl(const ConstVecRef&, const ConstVecRef&, SpMat&) const override {}
 
     SpMat A_;
     Vec offset_;

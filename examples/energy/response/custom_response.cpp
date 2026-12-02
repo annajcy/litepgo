@@ -20,7 +20,7 @@ class LinearResidual final : public energy::FixedPatternResponse {
         J << 1, 0, 0, 1, 1, 1;
         return J.sparseView();
     }
-    Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
         if (J)
             J->coeffs().setOnes();
         return (Vec(3) << x[0] - 1, x[1] - 2, x.sum() - 3).finished();
@@ -40,7 +40,7 @@ class NonlinearResidual final : public energy::DynamicPatternResponse {
         p.makeCompressed();
         return p;
     }
-    Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
         const double s = std::max(0., x[0]);
         if (J) {
             if (s > 0 && J->nonZeros() != 3)

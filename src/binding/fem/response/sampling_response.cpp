@@ -44,7 +44,7 @@ template <class B> void bind_deformation(nb::module_& m) {
     const std::string name = std::string("deformation_gradient_sampling_response[") +
                              nb::str(nb::getattr(nb::type<B>(), "__name__")).c_str() + "]";
     auto function = nb::cpp_function(
-        [](energy::Response& geometry, const Eigen::MatrixXd& points) {
+        [](const energy::Response& geometry, const Eigen::MatrixXd& points) {
             return new energy::AffineResponse(deformation_gradient_sampling_response<B>(geometry, points));
         },
         nb::scope(m), nb::name(name.c_str()), "geometry"_a, "points"_a, nb::rv_policy::take_ownership,

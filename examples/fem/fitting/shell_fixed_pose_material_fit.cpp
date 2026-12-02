@@ -28,7 +28,7 @@ class MaterialResidual final : public energy::FixedPatternResponse {
           force_(force), target_(target), scale_(scale) {}
 
   private:
-    Vec eval_impl(const ConstVecRef& theta, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& theta, SpMat* J) const override {
         // Tell Gauss-Newton to reject infeasible trials without changing parameterization.
         if (!theta.allFinite() || theta[1] <= 0 || theta.sum() <= 0)
             throw std::domain_error("Require mu > 0 and lambda_ps + mu > 0");

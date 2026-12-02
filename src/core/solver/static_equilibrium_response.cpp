@@ -1,5 +1,6 @@
 #include "litepgo/solver/static_equilibrium_response.hpp"
 
+#include "litepgo/energy/response/detail/evaluation_access.hpp"
 #include "litepgo/energy/scalar/detail/evaluation_access.hpp"
 #include "litepgo/linalg/sparse_solver/auto_sparse_solver.hpp"
 
@@ -85,7 +86,7 @@ class StaticEquilibriumResponse::Evaluation final : public energy::ResponseEvalu
 
     // An all-fixed state must still converge before returning its zero derivative.
     EquilibriumLinearization* linearization() {
-        const Vec& u = value();
+        const Vec& u = energy::detail::ResponseEvaluationAccess::value(*this);
         if (!setup_->fixed.num_free())
             return nullptr;
         if (!linearization_) {
@@ -152,7 +153,7 @@ class StaticEquilibriumResponse::Evaluation final : public energy::ResponseEvalu
     std::optional<EquilibriumLinearization> linearization_;
 };
 
-std::shared_ptr<energy::ResponseEvaluation> StaticEquilibriumResponse::make_evaluation(const ConstVecRef& p) {
+std::shared_ptr<energy::ResponseEvaluation> StaticEquilibriumResponse::make_evaluation(const ConstVecRef& p) const {
     return std::make_shared<Evaluation>(setup_, callbacks_, p);
 }
 

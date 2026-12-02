@@ -21,13 +21,13 @@ class DeformationGradientResponse final : public energy::FixedPatternResponse {
     }
 
   private:
-    Vec jvp_at(const ConstVecRef& xi, const ConstVecRef& v) override {
+    Vec jvp_at(const ConstVecRef& xi, const ConstVecRef& v) const override {
         return product(xi, v, false);
     }
-    Vec vjp_at(const ConstVecRef& xi, const ConstVecRef& v) override {
+    Vec vjp_at(const ConstVecRef& xi, const ConstVecRef& v) const override {
         return product(xi, v, true);
     }
-    Vec product(const ConstVecRef& xi, const ConstVecRef& v, bool transpose) {
+    Vec product(const ConstVecRef& xi, const ConstVecRef& v, bool transpose) const {
         const Eigen::Matrix3d U = displacement_->evaluate(xi)->jacobian();
         const Eigen::Matrix3d X = geometry_->evaluate(xi)->jacobian();
         const double determinant = X.determinant();
@@ -57,7 +57,7 @@ class DeformationGradientResponse final : public energy::FixedPatternResponse {
         const Eigen::Matrix3d derivative = (dU - gradient * dX) * inverse;
         return derivative.reshaped();
     }
-    Vec eval_impl(const ConstVecRef& xi, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& xi, SpMat* J) const override {
         const Eigen::Matrix3d U = displacement_->evaluate(xi)->jacobian();
         const Eigen::Matrix3d X = geometry_->evaluate(xi)->jacobian();
         const double determinant = X.determinant();

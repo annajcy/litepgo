@@ -97,7 +97,7 @@ Observation measure(const Problem& problem, const Factories& factories, const Ve
                                                   factories.make_energy, factories.make_response,
                                                   litepgo::solver::AbsoluteConvergence(1e-12));
     const auto state = equilibrium.evaluate(p);
-    const Vec& displacement = state->value();
+    const Vec displacement = state->value();
 
     // 2. Compute force and its total derivative along the equilibrium branch.
     const auto elastic = factories.make_energy(p);
@@ -133,7 +133,7 @@ class Residual final : public energy::FixedPatternResponse {
           measurement_(std::move(measurement)), target_(std::move(target)), scales_(std::move(scales)) {}
 
   private:
-    Vec eval_impl(const ConstVecRef& p, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& p, SpMat* J) const override {
         if (p[1] <= 0 || p.sum() <= 0)
             throw std::domain_error("Invalid material parameters");
         const auto observation = measurement_(p, J != nullptr);

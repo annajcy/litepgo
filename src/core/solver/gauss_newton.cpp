@@ -1,4 +1,5 @@
 #include "litepgo/solver/gauss_newton.hpp"
+#include "litepgo/energy/response/detail/evaluation_access.hpp"
 #include "litepgo/linalg/sparse_pattern.hpp"
 #include "litepgo/linalg/sparse_solver/auto_sparse_solver.hpp"
 #include <algorithm>
@@ -19,13 +20,13 @@ double least_squares_objective(const Vec& residual) {
 
 } // namespace
 
-GaussNewtonResult gauss_newton_solve(energy::Response& residual, const ConstVecRef& initial,
+GaussNewtonResult gauss_newton_solve(const energy::Response& residual, const ConstVecRef& initial,
                                      const GaussNewtonOptions& options) {
     linalg::AutoSparseSolver linear_solver;
     return gauss_newton_solve(residual, initial, options, linear_solver);
 }
 
-GaussNewtonResult gauss_newton_solve(energy::Response& residual, const ConstVecRef& initial,
+GaussNewtonResult gauss_newton_solve(const energy::Response& residual, const ConstVecRef& initial,
                                      const GaussNewtonOptions& options, linalg::SparseSolver& linear_solver) {
     if (initial.size() != residual.num_inputs() || residual.num_outputs() == 0 || initial.size() == 0 ||
         !initial.allFinite() || !std::isfinite(options.gradient_tolerance) || options.gradient_tolerance <= 0 ||
@@ -40,7 +41,7 @@ GaussNewtonResult gauss_newton_solve(energy::Response& residual, const ConstVecR
     for (;;) {
         ++result.evaluations;
         const SpMat J = current->jacobian();
-        const Vec& r = current->value();
+        const Vec& r = energy::detail::ResponseEvaluationAccess::value(*current);
         result.objective = least_squares_objective(r);
         const Vec gradient = J.transpose() * r;
         if (!gradient.allFinite())
@@ -82,7 +83,8 @@ GaussNewtonResult gauss_newton_solve(energy::Response& residual, const ConstVecR
                 ++result.evaluations;
                 try {
                     auto trial_state = residual.evaluate(next_x);
-                    if (least_squares_objective(trial_state->value()) < result.objective) {
+                    if (least_squares_objective(energy::detail::ResponseEvaluationAccess::value(*trial_state)) <
+                        result.objective) {
                         current = std::move(trial_state);
                         result.x = next_x;
                         ++result.iterations;

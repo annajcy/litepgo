@@ -93,7 +93,7 @@ double reaction(const Problem& problem, const Eigen::Vector2d& theta, int axis, 
     solver::StaticEquilibriumResponse equilibrium(2, fixed, initial, options, make_energy, make_response,
                                                   solver::AbsoluteConvergence(1e-10));
     const auto state = equilibrium.evaluate(theta);
-    const Vec& displacement = state->value();
+    const Vec displacement = state->value();
     ++problem.solves;
     const auto elastic = make_energy(theta);
     const auto pose = elastic->evaluate(displacement);
@@ -119,7 +119,7 @@ class MaterialResidual final : public energy::FixedPatternResponse {
           scales(scale) {}
 
   private:
-    Vec eval_impl(const ConstVecRef& q, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& q, SpMat* J) const override {
         Eigen::MatrixXd dense_J;
         const Eigen::Vector2d theta = q.array().exp().matrix();
         const Eigen::Vector2d forces = measurements_(theta, J ? &dense_J : nullptr);

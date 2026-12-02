@@ -33,7 +33,7 @@ template <class B> class InterpolatedResponse final : public energy::FixedPatter
         else
             return Eigen::Matrix<double, dimension, 1>(xi);
     }
-    Vec eval_impl(const ConstVecRef& xi, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& xi, SpMat* J) const override {
         const auto point = coordinate(xi);
         if (J) {
             const Eigen::MatrixXd derivative = coefficients_.transpose() * B::eval_dN_dxi(point);
@@ -43,13 +43,13 @@ template <class B> class InterpolatedResponse final : public energy::FixedPatter
         }
         return coefficients_.transpose() * B::eval_N(point);
     }
-    Vec jvp_at(const ConstVecRef& xi, const ConstVecRef& v) override {
+    Vec jvp_at(const ConstVecRef& xi, const ConstVecRef& v) const override {
         return coefficients_.transpose() * (B::eval_dN_dxi(coordinate(xi)) * v);
     }
-    Vec vjp_at(const ConstVecRef& xi, const ConstVecRef& w) override {
+    Vec vjp_at(const ConstVecRef& xi, const ConstVecRef& w) const override {
         return B::eval_dN_dxi(coordinate(xi)).transpose() * (coefficients_ * w);
     }
-    void eval_hessian_impl(const ConstVecRef& xi, const ConstVecRef& w, SpMat& H) override {
+    void eval_hessian_impl(const ConstVecRef& xi, const ConstVecRef& w, SpMat& H) const override {
         const Vec packed = B::eval_d2N_dxi2(coordinate(xi)).transpose() * (coefficients_ * w);
         // Basis stores each upper-triangle entry once, without scaling mixed terms.
         int k = 0;

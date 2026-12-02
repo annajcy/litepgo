@@ -21,7 +21,7 @@ template <class Q> void bind_volumetric_element(nb::module_& m) {
     const nb::tuple key = nb::make_tuple(nb::type<Q>());
     const std::string name = "VolumetricElement3D[" + class_name(key[0]) + "]";
     nb::class_<Element> cls(m, name.c_str());
-    cls.def(nb::init<energy::Response&>(), "geometry"_a, "Snapshots physical quadrature weights.")
+    cls.def(nb::init<const energy::Response&>(), "geometry"_a, "Snapshots physical quadrature weights.")
         .def(
             "points",
             [](const Element& element) {

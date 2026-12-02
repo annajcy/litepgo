@@ -30,7 +30,7 @@ void MeshResponse::gather(const std::vector<int>& ids, const ConstVecRef& x, Bat
         result.row(b) = x(indices(ids[b])).transpose();
 }
 
-Vec MeshResponse::eval_impl(const ConstVecRef& x, SpMat* J) {
+Vec MeshResponse::eval_impl(const ConstVecRef& x, SpMat* J) const {
     ::litepgo::detail::BusyScope scope(busy_, "MeshResponse");
     tbb::parallel_for(std::size_t(0), batches_.size(), [&](std::size_t k) {
         auto& data = batches_[k];
@@ -57,10 +57,10 @@ Vec MeshResponse::eval_impl(const ConstVecRef& x, SpMat* J) {
     assembler_.assemble(views_, result, J);
     return result;
 }
-Vec MeshResponse::jvp_at(const ConstVecRef& x, const ConstVecRef& dx) {
+Vec MeshResponse::jvp_at(const ConstVecRef& x, const ConstVecRef& dx) const {
     return product(x, dx, false);
 }
-Vec MeshResponse::vjp_at(const ConstVecRef& x, const ConstVecRef& gy) {
+Vec MeshResponse::vjp_at(const ConstVecRef& x, const ConstVecRef& gy) const {
     return product(x, gy, true);
 }
 Vec MeshResponse::product(const ConstVecRef& x, const ConstVecRef& direction, bool transpose) const {
