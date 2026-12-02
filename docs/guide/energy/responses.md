@@ -31,7 +31,7 @@ never share a last-input cache. Model and callback configuration must remain fix
 while an evaluation is in use. Use each evaluation from one caller at a time.
 C++ evaluations borrow their response; the response must outlive its evaluations,
 whether it is stack-allocated or managed by a shared pointer. Python keeps the response alive and returns value copies.
-C++ `value()` returns a const reference valid for the evaluation's lifetime.
+C++ `value()` also returns an owning `Vec`, matching `EnergyEvaluation`; solver and composition internals borrow cached storage via `detail::ResponseEvaluationAccess`.
 
 Matrices are SciPy CSC matrices in Python and `SpMat` in C++. Vectors are NumPy
 arrays / `Vec`. Returned matrices own their storage. Output weights are fixed during
@@ -40,7 +40,7 @@ raise an error, even for zero weights. Zero curvature is supported second differ
 
 `num_inputs`, `num_outputs`, and `has_hessian` are read-only Python properties and
 C++ queries. Dimensions and capabilities stay fixed for an object's lifetime.
-Numerical evaluation methods are non-const in C++ to allow implementation workspaces.
+`evaluate` and numerical hooks are `const` in C++, matching `Energy`; implementations with reusable workspaces mark them `mutable` and guard reentry.
 
 The mathematical `Response` base owns no pattern cache or concurrency flag. Its
 public entry points validate inputs and returned results. Direct C++ implementations
@@ -64,10 +64,10 @@ are allowed, and pattern changes do not establish differentiability at switching
 Both sparse bases use the same numerical hooks:
 
 ```cpp
-Vec eval_impl(const ConstVecRef& x, SpMat* jacobian) override;
-Vec jvp_at(const ConstVecRef& x, const ConstVecRef& dx) override;
-Vec vjp_at(const ConstVecRef& x, const ConstVecRef& weights) override;
-void eval_hessian_impl(const ConstVecRef& x, const ConstVecRef& weights, SpMat& H) override;
+Vec eval_impl(const ConstVecRef& x, SpMat* jacobian) const override;
+Vec jvp_at(const ConstVecRef& x, const ConstVecRef& dx) const override;
+Vec vjp_at(const ConstVecRef& x, const ConstVecRef& weights) const override;
+void eval_hessian_impl(const ConstVecRef& x, const ConstVecRef& weights, SpMat& H) const override;
 ```
 
 A null Jacobian requests only the value. Otherwise, the implementation receives a
@@ -163,8 +163,8 @@ The public `has_fixed_pattern`, `update_patterns`, `jacobian_pattern`,
 `hessian_pattern`, and native `_into` interfaces are removed. Call ordinary evaluation
 and inspect the returned matrix when structure is needed. Dynamic constructors take
 dimensions, and dynamic Hessian support is declared through `has_hessian`, not a
-constructor flag or initial Hessian pattern. Sparse numerical hooks are non-const;
-structure hooks remain const. Energy has its own scalar evaluation API. FEM force maps use this same Response contract.
+constructor flag or initial Hessian pattern. Both sparse numerical and structure
+hooks are `const` in C++. Energy has its own scalar evaluation API. FEM force maps use this same Response contract.
 
 Returned matrices may allocate. This API does not promise allocation-free evaluation
 or expose a symbolic preparation protocol.

@@ -21,6 +21,14 @@ struct TriangleMidEdgeKinematics {
     Eigen::Matrix2d b;
 };
 
+// Packed (a11,a12,a22,b11,b12,b22) endpoints and finite secant differences.
+struct TriangleMidEdgeFormChange {
+    Eigen::Matrix<double, 6, 1> ab_start;
+    Eigen::Matrix<double, 6, 1> ab_end;
+    Eigen::Matrix<double, 6, 1> strain_start; // ab_start - ab_bar without rest-metric cancellation
+    Eigen::Matrix<double, 6, 1> delta_ab;     // ab_end - ab_start without endpoint cancellation
+};
+
 // x has 3 to 6 rows: the central face first, then unique opposite vertices.
 // opposite[k] is the local row across edge k, or -1 at a boundary (zero edge curvature).
 // Uses area-weighted mid-edge normals; b follows the convention b_ab = n.dot(x_,ab).
@@ -42,5 +50,12 @@ TriangleMidEdgeKinematics eval_triangle_mid_edge_kinematics(const Eigen::Ref<con
 double eval_triangle_mid_edge_feasible_step(const Eigen::Ref<const Eigen::MatrixXd>& x,
                                             const Eigen::Ref<const Eigen::MatrixXd>& dx,
                                             const std::array<int, 3>& opposite);
+
+// Secant fundamental-form changes from u0 to u1 with displacement increment du,
+// validating both endpoint poses against the mid-edge degeneracy checks.
+TriangleMidEdgeFormChange eval_triangle_mid_edge_form_change(const TriangleMidEdgeRestData& rest,
+                                                             const Eigen::Ref<const Eigen::MatrixXd>& u0,
+                                                             const Eigen::Ref<const Eigen::MatrixXd>& u1,
+                                                             const Eigen::Ref<const Eigen::MatrixXd>& du);
 
 } // namespace litepgo::fem

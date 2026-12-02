@@ -64,7 +64,7 @@ remain borrowed, and public derivative results remain independently owned.
 `DynamicPatternResponse(num_inputs, num_outputs)` additionally implements
 `jacobian_pattern_at(x)`. Override `eval_impl(x, need_jacobian)` and return the
 value for a value-only call or `(value, J)` for a Jacobian request. Return `None`
-for an infeasible point. Native `eval_impl(x, SpMat* J)` uses a nullable
+for an infeasible point. Native `eval_impl(x, SpMat* J) const` uses a nullable
 Jacobian pointer and overwrites its prepared numerical entries.
 
 ```python

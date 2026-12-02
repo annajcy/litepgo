@@ -38,7 +38,8 @@ workspaces reject overlapping computation; batch hooks may run concurrently.
 
 MeshEnergy(map, batch_size=256) implements eval_batch(ids, x, need_gradient,
 need_hessian), returning shapes (B,), (B,n), (B*n,n). Optional
- eval_feasible_step_batch(ids, x, dx) returns (B,) conservative bounds.
+eval_feasible_step_batch(ids, x, dx) returns (B,) conservative bounds, and optional
+eval_energy_change_batch(ids, x0, x1, dx) returns (B,) signed element energy changes.
 
 Ownership must remain acyclic: children must not strongly reference their owner,
 including through closures or model containers. Use weakref.ref(owner) when a

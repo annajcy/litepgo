@@ -29,12 +29,32 @@ struct ShellMaterialBatchOutputs {
     Eigen::Matrix<double, 36, Eigen::Dynamic>* d2W_dab_dabarbbar = nullptr;
 };
 
+// Column n holds endpoint forms and secant increments of one independent face.
+struct ShellMaterialChangeBatch {
+    Eigen::Matrix<double, 6, Eigen::Dynamic> ab_start;
+    Eigen::Matrix<double, 6, Eigen::Dynamic> ab_end;
+    Eigen::Matrix<double, 6, Eigen::Dynamic> strain_start;
+    Eigen::Matrix<double, 6, Eigen::Dynamic> delta_ab;
+    Eigen::Matrix<double, 6, Eigen::Dynamic> ab_bar;
+    Vec thickness;
+    Eigen::MatrixXd theta; // num_parameters rows
+    Eigen::Index size() const {
+        return ab_start.cols();
+    }
+};
+
 // One call evaluates independent material points. Implementations may be shared by FEM objects.
 class ShellBatchMaterial {
   public:
     virtual ~ShellBatchMaterial() = default;
     virtual int num_parameters() const = 0;
     virtual void eval(const ShellMaterialBatch& inputs, ShellMaterialBatchOutputs& outputs) const = 0;
+    virtual bool supports_energy_change() const {
+        return false;
+    }
+    virtual Vec eval_energy_change(const ShellMaterialChangeBatch&) const {
+        throw std::logic_error("Shell batch material: energy change is not implemented");
+    }
 };
 
 inline Eigen::Matrix<double, 6, 1> pack_shell_forms(const Eigen::Matrix2d& a, const Eigen::Matrix2d& b) {
@@ -46,6 +66,13 @@ inline void check_shell_batch_inputs(const ShellMaterialBatch& in, int parameter
     if (in.ab_bar.cols() != in.size() || in.thickness.size() != in.size() || in.theta.cols() != in.size() ||
         in.theta.rows() != parameters)
         throw std::invalid_argument("Shell batch material: incompatible input dimensions");
+}
+
+inline void check_shell_change_inputs(const ShellMaterialChangeBatch& in, int parameters) {
+    const Eigen::Index n = in.size();
+    if (in.ab_end.cols() != n || in.strain_start.cols() != n || in.delta_ab.cols() != n || in.ab_bar.cols() != n ||
+        in.thickness.size() != n || in.theta.cols() != n || in.theta.rows() != parameters)
+        throw std::invalid_argument("Shell batch material: incompatible change input dimensions");
 }
 // Validates material-supplied batch outputs before assembly reads them.
 inline void check_shell_batch_outputs(const ShellMaterialBatchOutputs& out, Eigen::Index count, int k) {
@@ -77,6 +104,18 @@ inline void set_shell_point(ShellMaterialBatch& batch, Eigen::Index n, const She
 inline ShellMaterialBatch make_shell_batch(Eigen::Index count, int parameters) {
     ShellMaterialBatch batch;
     batch.ab.resize(6, count);
+    batch.ab_bar.resize(6, count);
+    batch.thickness.resize(count);
+    batch.theta.resize(parameters, count);
+    return batch;
+}
+
+inline ShellMaterialChangeBatch make_shell_change_batch(Eigen::Index count, int parameters) {
+    ShellMaterialChangeBatch batch;
+    batch.ab_start.resize(6, count);
+    batch.ab_end.resize(6, count);
+    batch.strain_start.resize(6, count);
+    batch.delta_ab.resize(6, count);
     batch.ab_bar.resize(6, count);
     batch.thickness.resize(count);
     batch.theta.resize(parameters, count);

@@ -18,6 +18,7 @@ It returns one **integrated** energy per row and optional derivative arrays:
 | Values | `(B,)` |
 | Hessians | `(B*n, n)`, one stacked $n\times n$ block per row |
 | Feasible steps | `(B,)`, from `eval_feasible_step_batch(ids, inputs, deltas)` |
+| Energy changes | `(B,)`, from `eval_energy_change_batch(ids, x0, x1, dx)` |
 
 `batch_size=1` retains the batch dimension. C++ uses row-major `BatchMatrix`
 and nullable output pointers instead of flags. Every requested entry must be
@@ -59,6 +60,10 @@ unrequested derivatives may be `None`. Override
 `eval_feasible_step_batch(ids, x, dx)` for restricted domains, returning `(B,)`
 safe bounds in `[0,1]`. Its default of one assumes every finite segment is feasible;
 Python overrides can call `super().eval_feasible_step_batch(ids, x, dx)`.
+Optionally override `eval_energy_change_batch(ids, x0, x1, dx)` (with
+`supports_energy_change_batch()` returning `true` in C++) to compute cancellation-free
+signed element energy changes for `energy_change_to`; when omitted, `MeshEnergy`
+subtracts cached per-element values with compensated summation.
 
 ## Jacobian products
 

@@ -32,10 +32,15 @@ class PyShellMaterial : public ShellBatchMaterial {
         return num_parameters_;
     }
     void eval(const ShellMaterialBatch& inputs, ShellMaterialBatchOutputs& outputs) const override;
+    bool supports_energy_change() const override {
+        return has_energy_change_;
+    }
+    Vec eval_energy_change(const ShellMaterialChangeBatch& inputs) const override;
 
   private:
     nanobind::handle instance_;
     int num_parameters_;
+    bool has_energy_change_ = false;
 };
 
 void bind_batch_materials(nanobind::module_& m);

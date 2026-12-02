@@ -24,6 +24,17 @@ template <class M> void bind_koiter_stvk(nb::module_& m, const char* name) {
     LITEPGO_SHELL(eval_d2W_dab_dtheta);
     LITEPGO_SHELL(eval_d2W_dab_dabarbbar);
 #undef LITEPGO_SHELL
+    cls.def_static(
+        "eval_W_change",
+        [](const Eigen::Matrix2d& a_start, const Eigen::Matrix2d& b_start, const Eigen::Matrix2d& a_end,
+           const Eigen::Matrix2d& b_end, const Eigen::Matrix<double, 6, 1>& strain_start,
+           const Eigen::Matrix<double, 6, 1>& delta_ab, const Eigen::Matrix2d& a_bar, const Eigen::Matrix2d& b_bar,
+           double thickness, const Eigen::VectorXd& theta) {
+            return M::eval_W_change(ShellMaterialChangeInputs{a_start, b_start, a_end, b_end, strain_start, delta_ab,
+                                                              a_bar, b_bar, thickness, theta});
+        },
+        "a_start"_a, "b_start"_a, "a_end"_a, "b_end"_a, "strain_start"_a, "delta_ab"_a, "a_bar"_a, "b_bar"_a,
+        "thickness"_a, "theta"_a);
 }
 } // namespace
 

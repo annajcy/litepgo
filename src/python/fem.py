@@ -141,6 +141,13 @@ class PyShellMaterial(_native.PyShellMaterial):
     "d2W_dab_dabarbbar" for Jacobians. Plastic Fp responses chain the natural
     forms to Fp natively. Line searches use only the geometric shell bound, so
     the material must be finite wherever the current forms stay positive definite.
+
+    Optional:
+
+    - ``eval_energy_change(ab_start, ab_end, strain_start, delta_ab, ab_bar, thickness, theta) -> (N,)``:
+      signed density change ``W(ab_end) - W(ab_start)`` per original reference area
+      using cancellation-free secant form increments. When omitted, ``ShellFemEnergy``
+      falls back to elementwise endpoint differencing.
     """
 
     num_parameters = None
@@ -224,8 +231,10 @@ KoiterStVK = _native.KoiterStVK
 
 TriangleMidEdgeRestData = _native.TriangleMidEdgeRestData
 TriangleMidEdgeKinematics = _native.TriangleMidEdgeKinematics
+TriangleMidEdgeFormChange = _native.TriangleMidEdgeFormChange
 eval_triangle_mid_edge_kinematics = _native.eval_triangle_mid_edge_kinematics
 eval_triangle_mid_edge_feasible_step = _native.eval_triangle_mid_edge_feasible_step
+eval_triangle_mid_edge_form_change = _native.eval_triangle_mid_edge_form_change
 eval_positive_det_feasible_step = _native.eval_positive_det_feasible_step
 eval_gradient_wrt_dofs = _native.eval_gradient_wrt_dofs
 eval_hessian_wrt_dofs = _native.eval_hessian_wrt_dofs
@@ -308,8 +317,10 @@ __all__ = [
     "PyShellMaterial",
     "TriangleMidEdgeRestData",
     "TriangleMidEdgeKinematics",
+    "TriangleMidEdgeFormChange",
     "eval_triangle_mid_edge_kinematics",
     "eval_triangle_mid_edge_feasible_step",
+    "eval_triangle_mid_edge_form_change",
     "eval_positive_det_feasible_step",
     "eval_gradient_wrt_dofs",
     "eval_hessian_wrt_dofs",

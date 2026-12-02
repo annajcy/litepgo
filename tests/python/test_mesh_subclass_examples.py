@@ -68,3 +68,10 @@ def test_mesh_energy_subclass_assembly_and_solution():
     np.testing.assert_allclose(result.x, expected, atol=1e-10, rtol=0)
     np.testing.assert_array_equal(result.x[[0, 3]], initial[[0, 3]])
     assert np.max(np.abs(potential.evaluate(result.x).gradient()[1:3])) < 1e-10
+    step = np.array([0.0, 2.0**-35, -2.0**-36, 0.0])
+    x1 = initial + step
+    actual_step = x1 - initial
+    trial_eval = potential.evaluate(x1)
+    ds = D @ actual_step
+    expected_change = g @ actual_step + 0.5 * np.dot(stiffness, ds**2)
+    np.testing.assert_allclose(potential_evaluation.energy_change_to(trial_eval), expected_change, rtol=1e-12)

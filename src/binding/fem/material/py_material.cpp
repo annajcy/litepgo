@@ -39,8 +39,10 @@ std::string shape_text(std::initializer_list<size_t> shape) {
 
 // The named output as a C-contiguous float64 array of exactly this shape.
 Input read_output(nb::handle instance, nb::handle result, const char* name, std::initializer_list<size_t> shape) {
-    const std::string owner = nb::cast<std::string>(nb::getattr(instance.type(), "__name__")) +
-                              (std::string(name) == "steps" ? ".eval_feasible_step" : ".eval");
+    const std::string owner =
+        nb::cast<std::string>(nb::getattr(instance.type(), "__name__")) +
+        (std::string(name) == "steps" ? ".eval_feasible_step"
+                                      : (std::string(name) == "dW" ? ".eval_energy_change" : ".eval"));
     nb::dict outputs = nb::borrow<nb::dict>(result);
     if (!outputs.contains(name))
         throw nb::key_error((owner + " did not return requested output '" + name + "'").c_str());
@@ -210,7 +212,11 @@ Vec PyVolumetricMaterial::eval_feasible_step(const VolumetricMaterialBatch& in,
 }
 
 PyShellMaterial::PyShellMaterial(nb::handle instance)
-    : instance_(instance), num_parameters_(read_num_parameters(instance)) {}
+    : instance_(instance), num_parameters_(read_num_parameters(instance)),
+      has_energy_change_(nb::hasattr(instance, "eval_energy_change")) {
+    if (has_energy_change_ && !PyCallable_Check(instance.attr("eval_energy_change").ptr()))
+        throw nb::type_error("material eval_energy_change must be callable");
+}
 
 void PyShellMaterial::eval(const ShellMaterialBatch& in, ShellMaterialBatchOutputs& out) const {
     nb::gil_scoped_acquire gil;
@@ -239,6 +245,23 @@ void PyShellMaterial::eval(const ShellMaterialBatch& in, ShellMaterialBatchOutpu
         read_matrices(instance, result, "d2W_dab_dtheta", {count, 6, k}, 6, num_parameters_, *out.d2W_dab_dtheta);
     if (out.d2W_dab_dabarbbar)
         read_matrices(instance, result, "d2W_dab_dabarbbar", {count, 6, 6}, 6, 6, *out.d2W_dab_dabarbbar);
+}
+
+Vec PyShellMaterial::eval_energy_change(const ShellMaterialChangeBatch& in) const {
+    if (!has_energy_change_)
+        return ShellBatchMaterial::eval_energy_change(in);
+    detail::check_shell_change_inputs(in, num_parameters_);
+    const Eigen::Index count = in.size();
+    Vec dW(count);
+    nb::gil_scoped_acquire gil;
+    const nb::handle instance = instance_;
+    nb::object result =
+        instance.attr("eval_energy_change")(rows(in.ab_start), rows(in.ab_end), rows(in.strain_start),
+                                            rows(in.delta_ab), rows(in.ab_bar), vector(in.thickness), rows(in.theta));
+    nb::dict wrapped;
+    wrapped["dW"] = result;
+    read_vector(instance, wrapped, "dW", static_cast<size_t>(count), dW);
+    return dW;
 }
 
 namespace {
@@ -400,6 +423,7 @@ void bind_batch_materials(nb::module_& m) {
             "F"_a, "Fp"_a, "theta"_a, "dF"_a);
     nb::class_<ShellBatchMaterial>(m, "ShellBatchMaterial")
         .def_prop_ro("num_parameters", &ShellBatchMaterial::num_parameters)
+        .def_prop_ro("supports_energy_change", &ShellBatchMaterial::supports_energy_change)
         .def("eval", &shell_eval, "ab"_a, "ab_bar"_a, "thickness"_a, "theta"_a, nb::kw_only(), "outputs"_a);
     nb::class_<PyVolumetricMaterial, VolumetricBatchMaterial>(m, "PyVolumetricMaterial")
         .def("__init__",

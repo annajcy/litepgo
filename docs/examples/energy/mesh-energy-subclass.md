@@ -31,7 +31,10 @@ spring data using `ids`, never an assumed hook order. The model arrays
 remain fixed while hooks run, including concurrent batches.
 
 The energy is polynomial and has no restricted domain, so it needs no feasible
-step hook. `newton_solve` handles fixed endpoints through `DofReduction`.
+step hook. It overrides `eval_energy_change_batch` (`supports_energy_change_batch`
+in C++) with the exact midpoint secant work $\frac12 k_e (s_0 + s_1)\,\Delta s$ so
+small trial increments avoid endpoint cancellation. `newton_solve` handles fixed
+endpoints through `DofReduction`.
 For larger models using the same subclass API,
 see the [Laplacian](../mesh/laplacian-optimization.md) and [ARAP](../mesh/arap.md)
 examples for that style.

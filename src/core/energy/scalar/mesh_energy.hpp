@@ -18,13 +18,14 @@ class MeshEnergy : public FixedPatternEnergy {
     MeshEnergy(const Map& map, int batch_size = 256) : MeshEnergy(make_assembler(map), batch_size) {}
 
   protected:
-    virtual std::optional<double> mesh_energy_change(const Vec&, const Vec&, const Vec&) const {
-        return std::nullopt;
-    }
-    std::span<const int> element_dofs(int e) const {
-        return assembler_.dof_indices(e);
-    }
     virtual Vec eval_batch(std::span<const int> ids, const BatchMatrix& x, BatchMatrix* g, BatchMatrix* H) const = 0;
+    virtual bool supports_energy_change_batch() const {
+        return false;
+    }
+    virtual Vec eval_energy_change_batch(std::span<const int>, const BatchMatrix&, const BatchMatrix&,
+                                         const BatchMatrix&) const {
+        throw std::logic_error("MeshEnergy: batch energy change is not implemented");
+    }
     // Override for restricted domains: return a safe [0,1] bound per element.
     virtual Vec eval_feasible_step_batch(std::span<const int> ids, const BatchMatrix&, const BatchMatrix&) const {
         return Vec::Ones(ids.size());
@@ -41,17 +42,18 @@ class MeshEnergy : public FixedPatternEnergy {
     }
     MeshEnergy(dof::EnergyAssembler assembler, int batch_size);
     void gather(const std::vector<int>& ids, const ConstVecRef& x, BatchMatrix& result) const;
-    double eval_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian) const override;
+    double eval_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian) const final;
     // Each evaluation retains the values of its own elements.
     class Evaluation;
-    std::shared_ptr<EnergyEvaluation> make_evaluation(const ConstVecRef& x) const override;
+    std::shared_ptr<EnergyEvaluation> make_evaluation(const ConstVecRef& x) const final;
     double assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian, bool project,
                            std::vector<double>& element_values) const;
-    double feasible_step(const ConstVecRef& x, const ConstVecRef& dx) const override;
+    double assemble_energy_change(const ConstVecRef& x0, const ConstVecRef& x1, const ConstVecRef& dx) const;
+    double feasible_step(const ConstVecRef& x, const ConstVecRef& dx) const final;
     dof::EnergyAssembler assembler_;
     struct Batch {
         std::vector<int> ids;
-        BatchMatrix inputs, gradient, hessian, delta;
+        BatchMatrix inputs, end_inputs, gradient, hessian, delta;
     };
     mutable std::atomic<bool> busy_ = false;
     mutable std::vector<Batch> batches_;

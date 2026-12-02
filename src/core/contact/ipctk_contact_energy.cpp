@@ -85,9 +85,8 @@ Eigen::MatrixXi face_rows(const mesh::TriangleTopology& topology) {
 // keeps IPC from also appending the pair to a thread-local candidate vector.
 class SweptSurfaceCCD final : public ipc::LBVH {
   public:
-    SweptSurfaceCCD(const ipc::CollisionMesh& mesh, const detail::PairWeights& weights,
-                    const Eigen::MatrixXd& start, const Eigen::MatrixXd& end,
-                    const ipc::TightInclusionCCD& ccd, double min_distance)
+    SweptSurfaceCCD(const ipc::CollisionMesh& mesh, const detail::PairWeights& weights, const Eigen::MatrixXd& start,
+                    const Eigen::MatrixXd& end, const ipc::TightInclusionCCD& ccd, double min_distance)
         : mesh_(mesh), weights_(weights), start_(start), end_(end), ccd_(ccd), min_distance_(min_distance) {}
 
     void visit(const ipc::CollisionStencil& candidate) const {
@@ -374,7 +373,7 @@ class IPCTKContactEnergy::Evaluation final : public energy::EnergyEvaluation {
     energy::EnergyValues compute_projected() override {
         return values(true, true, true);
     }
-    double compute_incremental_change(energy::EnergyEvaluation& trial, const Vec& increment) override {
+    double compute_energy_change_to(energy::EnergyEvaluation& trial, const Vec* increment) override {
         const auto& end = dynamic_cast<const Evaluation&>(trial);
         const auto& a = collisions();
         const auto& b = end.collisions();
@@ -397,14 +396,14 @@ class IPCTKContactEnergy::Evaluation final : public energy::EnergyEvaluation {
                     const auto& p = left[i++];
                     const auto& q = right[j++];
                     const auto p0 = p.dof(V, edges, faces), p1 = q.dof(end.V, edges, faces);
-                    if (!(p == q)) { // Same vertices, different cached closest feature.
+                    if (!increment || !(p == q)) { // Unrepresentable step or different cached closest feature.
                         sum.add(impl.barrier(q, p1) - impl.barrier(p, p0));
                         continue;
                     }
                     const auto ids = p.vertex_ids(edges, faces);
                     ipc::VectorMax12d dp(p0.size());
                     for (int k = 0; k < p.num_vertices(); ++k)
-                        dp.segment<3>(3 * k) = increment.segment<3>(3 * ids[k]);
+                        dp.segment<3>(3 * k) = increment->segment<3>(3 * ids[k]);
                     sum.add(detail::barrier_change(p, q, p0, p1, dp, impl.barrier));
                 }
             }

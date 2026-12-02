@@ -1,6 +1,6 @@
 #include "litepgo/energy/scalar/energy.hpp"
-#include "litepgo/energy/scalar/nonfinite_energy.hpp"
 #include "litepgo/energy/scalar/detail/evaluation_access.hpp"
+#include "litepgo/energy/scalar/nonfinite_energy.hpp"
 #include "litepgo/linalg/sparse_pattern.hpp"
 #include <Eigen/Eigenvalues>
 #include <cmath>
@@ -76,21 +76,18 @@ double EnergyEvaluation::energy_change_to(EnergyEvaluation& trial) {
     // Check before subtracting vectors, which may have incompatible sizes.
     if (&energy_ != &trial.energy_)
         throw std::invalid_argument("EnergyEvaluation: energy change requires the same model");
-    return change_with_increment(trial, trial.x_ - x_);
+    const Vec increment = trial.x_ - x_;
+    return change_with_increment(trial, increment.allFinite() ? &increment : nullptr);
 }
-double EnergyEvaluation::change_with_increment(EnergyEvaluation& trial, const Vec& increment) {
+double EnergyEvaluation::change_with_increment(EnergyEvaluation& trial, const Vec* increment) {
     value();
     trial.value();
-    const double delta =
-        increment.allFinite() ? compute_incremental_change(trial, increment) : compute_energy_change_to(trial);
+    const double delta = compute_energy_change_to(trial, increment && increment->allFinite() ? increment : nullptr);
     if (!std::isfinite(delta))
         throw NonfiniteEnergy{};
     return delta;
 }
-double EnergyEvaluation::compute_incremental_change(EnergyEvaluation& trial, const Vec&) {
-    return compute_energy_change_to(trial);
-}
-double EnergyEvaluation::compute_energy_change_to(EnergyEvaluation& trial) {
+double EnergyEvaluation::compute_energy_change_to(EnergyEvaluation& trial, const Vec*) {
     return trial.value() - value();
 }
 Vec EnergyEvaluation::gradient() {

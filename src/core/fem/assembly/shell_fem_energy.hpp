@@ -57,7 +57,50 @@ class ShellFemEnergy final : public energy::MeshEnergy {
     }
 
   private:
-    std::optional<double> mesh_energy_change(const Vec& start, const Vec& end, const Vec& increment) const override;
+    bool supports_energy_change_batch() const override {
+        return material_->supports_energy_change();
+    }
+    Vec eval_energy_change_batch(std::span<const int> ids, const energy::BatchMatrix& start,
+                                 const energy::BatchMatrix& end, const energy::BatchMatrix& deltas) const override {
+        const Eigen::Index count = start.rows(), n = start.cols();
+        ShellMaterialChangeBatch batch = detail::make_shell_change_batch(count, material_->num_parameters());
+        auto gather_row = [&](Eigen::Index b) {
+            const auto index = static_cast<std::size_t>(ids[static_cast<std::size_t>(b)]);
+            const auto& rest = rest_data_[index];
+            const Eigen::MatrixXd u0 = n == 0 ? Eigen::MatrixXd::Zero(rest.X_local.rows(), 3)
+                                              : Eigen::MatrixXd(start.row(b).reshaped<Eigen::RowMajor>(n / 3, 3));
+            const Eigen::MatrixXd u1 = n == 0 ? Eigen::MatrixXd::Zero(rest.X_local.rows(), 3)
+                                              : Eigen::MatrixXd(end.row(b).reshaped<Eigen::RowMajor>(n / 3, 3));
+            const Eigen::MatrixXd du = n == 0 ? Eigen::MatrixXd::Zero(rest.X_local.rows(), 3)
+                                              : Eigen::MatrixXd(deltas.row(b).reshaped<Eigen::RowMajor>(n / 3, 3));
+            const auto forms = eval_triangle_mid_edge_form_change(rest, u0, u1, du);
+            batch.ab_start.col(b) = forms.ab_start;
+            batch.ab_end.col(b) = forms.ab_end;
+            batch.strain_start.col(b) = forms.strain_start;
+            batch.delta_ab.col(b) = forms.delta_ab;
+            batch.ab_bar.col(b) = pack_shell_forms(rest.a_bar, rest.b_bar);
+            batch.thickness[b] = thickness_[index];
+            batch.theta.col(b) = theta_[index];
+        };
+        if (count == 1) {
+            gather_row(0);
+        } else {
+            tbb::task_group_context context(tbb::task_group_context::isolated);
+            tbb::parallel_for(Eigen::Index(0), count, gather_row, context);
+        }
+        Vec dW = material_->eval_energy_change(batch);
+        if (dW.size() != count)
+            throw std::logic_error("Shell batch material: invalid energy change dimensions");
+        if (!dW.allFinite())
+            throw std::domain_error("Shell batch material: non-finite energy change");
+        for (Eigen::Index b = 0; b < count; ++b) {
+            const auto index = static_cast<std::size_t>(ids[static_cast<std::size_t>(b)]);
+            dW[b] *= 0.5 * rest_data_[index].sqrt_det_a_bar;
+        }
+        if (!dW.allFinite())
+            throw std::domain_error("ShellFemEnergy: non-finite face energy change");
+        return dW;
+    }
     Vec eval_batch(std::span<const int> ids, const energy::BatchMatrix& inputs, energy::BatchMatrix* gradients,
                    energy::BatchMatrix* hessians) const override {
         const Eigen::Index count = inputs.rows(), n = inputs.cols();

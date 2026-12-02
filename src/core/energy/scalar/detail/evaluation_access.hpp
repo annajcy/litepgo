@@ -5,7 +5,7 @@ namespace litepgo::energy::detail {
 // Internal borrows remain valid until the evaluation is destroyed.
 struct EvaluationAccess {
     // A composed model can transport the increment before adding its affine offset.
-    static double change(EnergyEvaluation& start, EnergyEvaluation& end, const Vec& increment) {
+    static double change(EnergyEvaluation& start, EnergyEvaluation& end, const Vec* increment) {
         return start.change_with_increment(end, increment);
     }
     static bool is_at(const EnergyEvaluation& e, const Energy& model, const ConstVecRef& x) {

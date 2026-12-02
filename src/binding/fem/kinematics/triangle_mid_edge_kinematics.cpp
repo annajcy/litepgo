@@ -22,6 +22,11 @@ void bind_triangle_mid_edge_kinematics(nb::module_& m) {
     nb::class_<TriangleMidEdgeKinematics>(m, "TriangleMidEdgeKinematics")
         .def_ro("a", &TriangleMidEdgeKinematics::a, "First fundamental form.")
         .def_ro("b", &TriangleMidEdgeKinematics::b, "Second fundamental form, b_ab = n.dot(x_,ab).");
+    nb::class_<TriangleMidEdgeFormChange>(m, "TriangleMidEdgeFormChange")
+        .def_ro("ab_start", &TriangleMidEdgeFormChange::ab_start)
+        .def_ro("ab_end", &TriangleMidEdgeFormChange::ab_end)
+        .def_ro("strain_start", &TriangleMidEdgeFormChange::strain_start)
+        .def_ro("delta_ab", &TriangleMidEdgeFormChange::delta_ab);
     m.def(
         "eval_triangle_mid_edge_kinematics",
         [](const Eigen::MatrixXd& x, const std::array<int, 3>& opposite, bool gradient, bool hessian) {
@@ -36,5 +41,10 @@ void bind_triangle_mid_edge_kinematics(nb::module_& m) {
         "(kinematics, dab_dx or None, d2ab_dx2 or None); rows/components use (a11,a12,a22,b11,b12,b22) and x "
         "flattens by row.");
     m.def("eval_triangle_mid_edge_feasible_step", &eval_triangle_mid_edge_feasible_step, "x"_a, "dx"_a, "opposite"_a);
+    m.def(
+        "eval_triangle_mid_edge_form_change",
+        [](const TriangleMidEdgeRestData& rest, const Eigen::MatrixXd& u0, const Eigen::MatrixXd& u1,
+           const Eigen::MatrixXd& du) { return eval_triangle_mid_edge_form_change(rest, u0, u1, du); },
+        "rest"_a, "u0"_a, "u1"_a, "du"_a);
 }
 } // namespace litepgo::fem::binding

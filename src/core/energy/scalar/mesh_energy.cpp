@@ -1,7 +1,7 @@
 #include "litepgo/energy/scalar/mesh_energy.hpp"
-#include "litepgo/energy/scalar/nonfinite_energy.hpp"
 #include "litepgo/common/busy_scope.hpp"
 #include "litepgo/energy/scalar/detail/compensated_sum.hpp"
+#include "litepgo/energy/scalar/nonfinite_energy.hpp"
 #include <Eigen/Eigenvalues>
 #include <algorithm>
 #include <cmath>
@@ -59,24 +59,20 @@ class MeshEnergy::Evaluation final : public EnergyEvaluation {
     }
     EnergyValues assemble(bool gradient, bool hessian, bool project) {
         std::vector<double> values;
-        auto result = model_.assemble_sparse(x_, gradient, hessian, [&](Vec* g, SpMat* H) {
-            return model_.assemble_values(x_, g, H, project, values);
-        });
+        auto result = model_.assemble_sparse(
+            x_, gradient, hessian, [&](Vec* g, SpMat* H) { return model_.assemble_values(x_, g, H, project, values); });
         // Keep the elements corresponding to the first published scalar value.
         if (element_values_.empty())
             element_values_ = std::move(values);
         return result;
     }
-    double compute_incremental_change(EnergyEvaluation& trial, const Vec& increment) override {
-        if (auto change = model_.mesh_energy_change(x_, static_cast<const Evaluation&>(trial).x_, increment))
-            return *change;
-        return compute_energy_change_to(trial);
-    }
-    double compute_energy_change_to(EnergyEvaluation& trial) override {
-        const auto& end = dynamic_cast<Evaluation&>(trial).element_values_;
+    double compute_energy_change_to(EnergyEvaluation& trial, const Vec* increment) override {
+        const auto& end = dynamic_cast<const Evaluation&>(trial);
+        if (increment && model_.supports_energy_change_batch())
+            return model_.assemble_energy_change(x_, end.x_, *increment);
         detail::CompensatedSum delta;
-        for (size_t e = 0; e < end.size(); ++e)
-            delta.add(end[e] - element_values_[e]);
+        for (size_t e = 0; e < end.element_values_.size(); ++e)
+            delta.add(end.element_values_[e] - element_values_[e]);
         return delta.value();
     }
     const MeshEnergy& model_;
@@ -107,8 +103,7 @@ double MeshEnergy::assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* h
         if (hessian)
             H.setConstant(count * n, n, nan);
         const Vec values = eval_batch(ids, inputs, gradient ? &g : nullptr, hessian ? &H : nullptr);
-        if (values.size() != count ||
-            (gradient && (g.rows() != count || g.cols() != n || !g.allFinite())) ||
+        if (values.size() != count || (gradient && (g.rows() != count || g.cols() != n || !g.allFinite())) ||
             (hessian && (H.rows() != count * n || H.cols() != n || !H.allFinite())))
             throw std::logic_error("MeshEnergy: invalid batch outputs");
         if (!values.allFinite())
@@ -129,6 +124,29 @@ double MeshEnergy::assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* h
     if (!std::isfinite(value))
         throw NonfiniteEnergy{};
     return value;
+}
+double MeshEnergy::assemble_energy_change(const ConstVecRef& x0, const ConstVecRef& x1, const ConstVecRef& dx) const {
+    std::vector<double> element_changes(assembler_.num_elements());
+    ::litepgo::detail::BusyScope scope(busy_, "MeshEnergy");
+    tbb::parallel_for(std::size_t(0), batches_.size(), [&](std::size_t k) {
+        auto& data = batches_[k];
+        const auto& ids = data.ids;
+        const Eigen::Index count = static_cast<Eigen::Index>(ids.size());
+        gather(ids, x0, data.inputs);
+        gather(ids, x1, data.end_inputs);
+        gather(ids, dx, data.delta);
+        const Vec changes = eval_energy_change_batch(ids, data.inputs, data.end_inputs, data.delta);
+        if (changes.size() != count)
+            throw std::logic_error("MeshEnergy: invalid batch energy changes");
+        if (!changes.allFinite())
+            throw NonfiniteEnergy{};
+        for (Eigen::Index b = 0; b < count; ++b)
+            element_changes[ids[b]] = changes[b];
+    });
+    detail::CompensatedSum sum;
+    for (double change : element_changes)
+        sum.add(change);
+    return sum.value();
 }
 double MeshEnergy::feasible_step(const ConstVecRef& x, const ConstVecRef& dx) const {
     ::litepgo::detail::BusyScope scope(busy_, "MeshEnergy");

@@ -142,7 +142,10 @@ autograd through them) therefore produces the expected derivatives; symmetric
 `d2W_dab_dtheta`; `ShellFemForceFpResponse` requests `d2W_dab_dabarbbar` and
 chains the natural forms to $F_p$ natively. Shell line searches use the
 geometric mid-edge bound only, so the density must stay finite wherever the
-current metric remains positive definite.
+current metric remains positive definite. Optionally define
+`eval_energy_change(ab_start, ab_end, strain_start, delta_ab, ab_bar, thickness, theta)`
+returning `(N,)` signed density changes `W(ab_end) - W(ab_start)` from secant
+form increments; when omitted, `ShellFemEnergy` subtracts cached per-face energies.
 
 ## Material instances and ownership
 
@@ -219,7 +222,9 @@ FEM constructors accept `std::shared_ptr<const VolumetricBatchMaterial>` or the
 shell equivalent as their first argument. Native batch implementations derive
 from the appropriate base and implement `num_parameters()` and `eval(inputs,
 outputs)`. Volumetric implementations also provide `eval_feasible_step(inputs,
-dF)`. Non-null output pointers request results, which the material resizes and
+dF)`; shell implementations may optionally override `supports_energy_change()`
+and `eval_energy_change(inputs)` (auto-forwarded by `PointwiseShellAdapter` when
+the pointwise material defines `eval_W_change`). Non-null output pointers request results, which the material resizes and
 writes. Columns hold independent points in native column-major packing.
 
 ```cpp

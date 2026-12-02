@@ -31,9 +31,8 @@ class EnergyEvaluation {
     EnergyEvaluation(const Energy& energy, const ConstVecRef& x);
     virtual EnergyValues compute(bool gradient, bool hessian);
     virtual EnergyValues compute_projected();
-    virtual double compute_energy_change_to(EnergyEvaluation& trial);
-    // Compositions supply the mapped increment before rounding the endpoints.
-    virtual double compute_incremental_change(EnergyEvaluation& trial, const Vec& increment);
+    // increment is non-null when finite; compositions forward mapped increments when representable.
+    virtual double compute_energy_change_to(EnergyEvaluation& trial, const Vec* increment);
     virtual double feasible_step_impl(const ConstVecRef& direction) const;
     const Energy& energy_;
     const Vec x_;
@@ -41,7 +40,7 @@ class EnergyEvaluation {
   private:
     friend class Energy;
     friend struct detail::EvaluationAccess;
-    double change_with_increment(EnergyEvaluation& trial, const Vec& increment);
+    double change_with_increment(EnergyEvaluation& trial, const Vec* increment);
     void save(EnergyValues result, bool gradient, bool hessian, bool projected);
     std::optional<double> value_;
     std::optional<Vec> gradient_;

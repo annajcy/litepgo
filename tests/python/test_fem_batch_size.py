@@ -36,14 +36,15 @@ def test_native_energy_batch_size(batch_size):
         cls(fem.PointwiseShellAdapter[fem.KoiterStVK](), *args, batch_size=0)
 
 
-def test_koiter_change_retains_membrane_and_hinge_work_at_tiny_displacement():
+@pytest.mark.parametrize('batch_size', [1, 256])
+def test_koiter_change_retains_membrane_and_hinge_work_at_tiny_displacement(batch_size):
     X = np.array([[0., 0, 0], [1., 0, 0], [0, 1., 0], [1., 1., .4]]) + 20.
     faces = mesh.TriangleTopology(4, np.array([[0, 1, 2], [1, 3, 2]], dtype=np.int32))
     st = mesh.make_triangle_mid_edge_stencils(faces)
     mapping = dof.StencilDofMap(4, st.vertices, 3)
     rest = [fem.TriangleMidEdgeRestData(X[row], opp) for row, opp in zip(st.vertices, st.opposite)]
     model = fem.ShellFemEnergy(fem.PointwiseShellAdapter[fem.KoiterStVK](), mapping, rest, [.1]*2,
-                               [np.array([1., 2.])]*2, [np.diag([1.2, .9, 1.])]*2)
+                               [np.array([1., 2.])]*2, [np.diag([1.2, .9, 1.])]*2, batch_size=batch_size)
     u = np.linspace(-.1, .12, 12)
     a = model.evaluate(u)
     direction = np.random.default_rng(42).normal(size=12)
@@ -53,6 +54,70 @@ def test_koiter_change_retains_membrane_and_hinge_work_at_tiny_displacement():
         expected = a.gradient() @ (v-u) if step < 1e-10 else b.value - a.value
         assert a.energy_change_to(b) == pytest.approx(expected, rel=5e-12, abs=0)
         assert b.energy_change_to(a) == pytest.approx(-expected, rel=5e-12, abs=0)
+
+
+def test_python_mesh_energy_supports_batch_energy_change():
+    from litepgo import energy
+
+    class SpringMesh(energy.MeshEnergy):
+        def eval_batch(self, ids, x, need_g, need_H):
+            d = x[:, 1] - x[:, 0]
+            g = np.column_stack([-d, d]) if need_g else None
+            H = np.tile([[1., -1.], [-1., 1.]], (len(ids), 1)) if need_H else None
+            return .5 * d * d, g, H
+
+        def eval_energy_change_batch(self, ids, x0, x1, dx):
+            d0 = x0[:, 1] - x0[:, 0]
+            d1 = x1[:, 1] - x1[:, 0]
+            dd = dx[:, 1] - dx[:, 0]
+            return .5 * (d0 + d1) * dd
+
+    mapping = dof.StencilDofMap(3, [[0, 1], [1, 2]], 1)
+    mesh_model = SpringMesh(mapping, batch_size=1)
+    offset = np.array([1e8, 1e8 + 1., 1e8 + 3.])
+    model = energy.AffineMappedEnergy(mesh_model, np.eye(3), offset)
+    dx = np.array([0., 2.**-40, -2.**-41])
+    a = model.evaluate(np.zeros(3))
+    b = model.evaluate(dx)
+    expected = (1. + .5 * dx[1]) * dx[1] + (2. + .5 * (dx[2] - dx[1])) * (dx[2] - dx[1])
+    assert a.value == b.value
+    assert a.energy_change_to(b) == pytest.approx(expected, rel=1e-12, abs=0)
+
+
+def test_python_shell_material_supports_energy_change():
+    class QuadraticForms(fem.PyShellMaterial):
+        num_parameters = 1
+
+        def eval(self, ab, ab_bar, thickness, theta, *, outputs):
+            k = theta[:, 0] * thickness
+            d = ab - ab_bar
+            n = len(ab)
+            return {
+                'W': .5 * k * np.sum(d * d, axis=1),
+                'dW_dab': k[:, None] * d,
+                'd2W_dab2': k[:, None, None] * np.eye(6),
+                'd2W_dab_dtheta': (thickness[:, None] * d)[..., None],
+                'd2W_dab_dabarbbar': -k[:, None, None] * np.eye(6),
+            }
+
+        def eval_energy_change(self, ab_start, ab_end, strain_start, delta_ab, ab_bar, thickness, theta):
+            k = theta[:, 0] * thickness
+            return k * np.sum(delta_ab * (strain_start + .5 * delta_ab), axis=1)
+
+    X = np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]]) + 10.
+    mapping = dof.StencilDofMap(3, [[0, 1, 2]], 3)
+    rest = fem.TriangleMidEdgeRestData(X, [-1] * 3)
+    material = QuadraticForms()
+    assert material.supports_energy_change
+    model = fem.ShellFemEnergy(material, mapping, [rest], [.2], [np.array([3.])], [np.eye(3)])
+    u0 = np.zeros(9)
+    du = np.zeros(9)
+    du[3] = 2.**-45
+    a = model.evaluate(u0)
+    b = model.evaluate(u0 + du)
+    forms = fem.eval_triangle_mid_edge_form_change(rest, u0.reshape(3, 3), (u0 + du).reshape(3, 3), du.reshape(3, 3))
+    expected = .5 * rest.sqrt_det_a_bar * .6 * float(forms.delta_ab @ (forms.strain_start + .5 * forms.delta_ab))
+    assert a.energy_change_to(b) == pytest.approx(expected, rel=1e-12, abs=0)
 
 
 def test_koiter_sub_ulp_strain_from_rest():

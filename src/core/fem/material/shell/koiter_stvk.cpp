@@ -84,6 +84,19 @@ double KoiterStVK::eval_W(const ShellMaterialInputs& inputs) {
     return W;
 }
 
+double KoiterStVK::eval_W_change(const ShellMaterialChangeInputs& inputs) {
+    if (!inputs.strain_start.allFinite() || !inputs.delta_ab.allFinite())
+        throw std::invalid_argument("KoiterStVK requires finite form increments");
+    const auto H =
+        eval_stiffness({inputs.a_start, inputs.b_start, inputs.a_bar, inputs.b_bar, inputs.thickness, inputs.theta});
+    validated_inverse_metric({inputs.a_end, inputs.b_end, inputs.a_bar, inputs.b_bar, inputs.thickness, inputs.theta});
+    const Eigen::Matrix<double, 6, 1> mid_strain = inputs.strain_start + 0.5 * inputs.delta_ab;
+    const double dW = inputs.delta_ab.dot(H * mid_strain);
+    if (!std::isfinite(dW))
+        throw std::domain_error("KoiterStVK: non-finite density change");
+    return dW;
+}
+
 Eigen::Matrix<double, 6, 1> KoiterStVK::eval_dW_dab(const ShellMaterialInputs& inputs) {
     const auto H = eval_stiffness(inputs);
     const Eigen::Matrix<double, 6, 1> gradient = H * eval_delta_ab(inputs);

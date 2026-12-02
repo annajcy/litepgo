@@ -1,4 +1,5 @@
 #include "litepgo/energy/response/elementwise_response.hpp"
+#include "litepgo/energy/response/detail/evaluation_access.hpp"
 namespace litepgo::energy {
 namespace {
 Vec gather(const dof::ResponseAssembler& assembler, int e, const ConstVecRef& x) {
@@ -21,7 +22,6 @@ class ElementwiseEvaluation final : public ResponseEvaluation {
   private:
     Vec assemble(SpMat* J) {
         const int count = assembler_.num_elements();
-        std::vector<Vec> values(count);
         std::vector<Eigen::MatrixXd> jacobians(J ? count : 0);
         std::vector<dof::ResponseAssembler::ElementView> views;
         views.reserve(count);
@@ -29,11 +29,11 @@ class ElementwiseEvaluation final : public ResponseEvaluation {
         for (int e = 0; e < count; ++e) {
             if (J)
                 jacobians[e] = children_[e]->jacobian();
-            values[e] = children_[e]->value();
+            const Vec& value = detail::ResponseEvaluationAccess::value(*children_[e]);
             if (J)
-                views.emplace_back(values[e], jacobians[e]);
+                views.emplace_back(value, jacobians[e]);
             else
-                views.emplace_back(values[e]);
+                views.emplace_back(value);
         }
         Vec result(num_outputs());
         assembler_.assemble(views, result, J);

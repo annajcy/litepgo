@@ -87,9 +87,13 @@ class AffineMappedEnergy::Evaluation final : public EnergyEvaluation {
         : EnergyEvaluation(model, x), model_(model), child_(model.energy_->evaluate(model.map_ * x + model.offset_)) {}
 
   private:
-    double compute_incremental_change(EnergyEvaluation& trial, const Vec& increment) override {
+    double compute_energy_change_to(EnergyEvaluation& trial, const Vec* increment) override {
         auto& end = dynamic_cast<Evaluation&>(trial);
-        return detail::EvaluationAccess::change(*child_, *end.child_, model_.map_ * increment);
+        Vec mapped;
+        if (increment)
+            mapped = model_.map_ * *increment;
+        return detail::EvaluationAccess::change(*child_, *end.child_,
+                                                increment && mapped.allFinite() ? &mapped : nullptr);
     }
     double feasible_step_impl(const ConstVecRef& dx) const override {
         return child_->max_feasible_step(model_.map_ * dx);

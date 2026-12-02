@@ -44,8 +44,8 @@ combines its children's changes with compensated summation.
 | --- | --- |
 | Plane penalty | For a vertex penetrating at both ends, multiply its signed penetration increment by the average endpoint penalty force. On entering or leaving contact, use the active endpoint's penalty energy. |
 | IPC Toolkit | Match the two evaluations' active features. For a shared feature, use the increment of squared distance and a log-ratio for the barrier. Include changes in the edge mollifier and the feature weight. An entering or departing feature contributes its endpoint energy. |
-| Mid-edge shell with native Koiter StVK | Compute finite changes of the metric and curvature from edge displacements. Koiter energy is quadratic in these forms, so its signed change equals the midpoint material stress contracted with the change in forms, integrated over reference area. |
-| Other mesh materials | Each evaluation retains its element energies. Subtract the corresponding element values and use compensated summation in element order. |
+| Mid-edge shell with incremental material hook (e.g. `KoiterStVK`) | Compute finite secant changes of the metric and curvature from edge displacements in the kinematics layer, then evaluate the material's density-change hook (such as `KoiterStVK` midpoint stress contracted with the form increment) and integrate over reference area per batch. |
+| Other mesh energies | Subclasses may override `eval_energy_change_batch`; otherwise each evaluation retains its element energies and subtracts corresponding element values with compensated summation in element order. |
 | Other scalar energies | The default subtracts the two cached scalar values. |
 
 The contact search runs at both endpoints. IPC Toolkit candidates are culled

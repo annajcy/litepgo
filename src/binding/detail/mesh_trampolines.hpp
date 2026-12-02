@@ -92,5 +92,22 @@ class PyMeshEnergy : public MeshEnergy {
                                                                    nb::cast(x, nb::rv_policy::copy),
                                                                    nb::cast(dx, nb::rv_policy::copy)));
     }
+    bool supports_energy_change_batch() const override {
+        nb::gil_scoped_acquire gil;
+        return nb::hasattr(nb_trampoline.base(), "eval_energy_change_batch");
+    }
+    Vec eval_energy_change_batch(std::span<const int> ids, const BatchMatrix& x0, const BatchMatrix& x1,
+                                 const BatchMatrix& dx) const override {
+        nb::gil_scoped_acquire gil;
+        nb::handle self = nb_trampoline.base();
+        if (!nb::hasattr(self, "eval_energy_change_batch"))
+            return MeshEnergy::eval_energy_change_batch(ids, x0, x1, dx);
+        nb::object result = self.attr("eval_energy_change_batch")(
+            std::vector<int>(ids.begin(), ids.end()), nb::cast(x0, nb::rv_policy::copy),
+            nb::cast(x1, nb::rv_policy::copy), nb::cast(dx, nb::rv_policy::copy));
+        if (result.is_none())
+            throw std::domain_error("MeshEnergy: infeasible batch energy change");
+        return nb::cast<Vec>(result);
+    }
 };
 } // namespace litepgo::energy::binding

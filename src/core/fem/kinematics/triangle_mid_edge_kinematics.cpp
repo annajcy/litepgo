@@ -56,6 +56,52 @@ Eigen::Matrix3d cross_matrix(const Eigen::Vector3d& v) {
     return result;
 }
 
+using Forms = Eigen::Matrix<double, 6, 1>;
+
+// Carry an edge vector at both endpoints and its finite increment, preserving quadratic terms.
+struct Secant {
+    Eigen::Vector3d start, end, change;
+    Eigen::Vector3d mid() const {
+        return 0.5 * (start + end);
+    }
+    Secant operator+(const Secant& b) const {
+        return {start + b.start, end + b.end, change + b.change};
+    }
+    Secant cross(const Secant& b) const {
+        return {start.cross(b.start), end.cross(b.end), mid().cross(b.change) + change.cross(b.mid())};
+    }
+    double dot_change(const Secant& b) const {
+        return mid().dot(b.change) + change.dot(b.mid());
+    }
+};
+
+struct FormSecant {
+    Forms start, end, change;
+};
+
+template <class Edges> FormSecant eval_form_secant(const std::array<int, 3>& opposite, Edges edge) {
+    const auto e = edge(1, 0), f = edge(2, 0), N = e.cross(f);
+    Eigen::Vector3d c0 = Eigen::Vector3d::Zero(), c1 = Eigen::Vector3d::Zero(), dc = Eigen::Vector3d::Zero();
+    for (int k = 0; k < 3; ++k) {
+        const int p = opposite[static_cast<std::size_t>(k)];
+        if (p < 0)
+            continue;
+        const int j = (k + 1) % 3, l = (k + 2) % 3;
+        const auto neighbor = edge(l, p).cross(edge(j, p)), m = N + neighbor, q = edge(j, k) + edge(l, k);
+        const double r0 = m.start.norm(), r1 = m.end.norm();
+        const double dr = 2.0 * (m.mid() / (r0 + r1)).dot(m.change);
+        c0[k] = -q.start.dot(neighbor.start) / r0;
+        c1[k] = -q.end.dot(neighbor.end) / r1;
+        // Difference of c * r = -q . N_k using the endpoint product identity.
+        dc[k] = (-2.0 * q.dot_change(neighbor) - (c0[k] + c1[k]) * dr) / (r0 + r1);
+    }
+    Forms start, end, change;
+    start << e.start.squaredNorm(), e.start.dot(f.start), f.start.squaredNorm(), c0[0] + c0[1], c0[0], c0[0] + c0[2];
+    end << e.end.squaredNorm(), e.end.dot(f.end), f.end.squaredNorm(), c1[0] + c1[1], c1[0], c1[0] + c1[2];
+    change << e.dot_change(e), e.dot_change(f), f.dot_change(f), dc[0] + dc[1], dc[0], dc[0] + dc[2];
+    return {start, end, change};
+}
+
 } // namespace
 
 TriangleMidEdgeKinematics eval_triangle_mid_edge_kinematics(const Eigen::Ref<const Eigen::MatrixXd>& x,
@@ -209,6 +255,44 @@ double eval_triangle_mid_edge_feasible_step(const Eigen::Ref<const Eigen::Matrix
         bound((N[0] + Nk[0]).norm() - geometry_tolerance * (N[0].norm() + Nk[0].norm()), rate);
     }
     return alpha;
+}
+
+TriangleMidEdgeFormChange eval_triangle_mid_edge_form_change(const TriangleMidEdgeRestData& rest,
+                                                             const Eigen::Ref<const Eigen::MatrixXd>& u0,
+                                                             const Eigen::Ref<const Eigen::MatrixXd>& u1,
+                                                             const Eigen::Ref<const Eigen::MatrixXd>& du) {
+    const Eigen::Index rows = rest.X_local.rows();
+    if (u0.rows() != rows || u1.rows() != rows || du.rows() != rows || u0.cols() != 3 || u1.cols() != 3 ||
+        du.cols() != 3 || !u0.allFinite() || !u1.allFinite() || !du.allFinite() || !rest.a_bar.allFinite() ||
+        !rest.b_bar.allFinite())
+        throw std::invalid_argument("Triangle mid-edge form change: incompatible or non-finite stencil displacements");
+    check_input(rest.X_local, rest.opposite);
+    const Eigen::MatrixXd x0 = rest.X_local + u0, x1 = rest.X_local + u1;
+    check_input(x0, rest.opposite);
+    check_input(x1, rest.opposite);
+
+    // Measure strain from rest with the same secant identity so sub-ULP displacements from X survive.
+    const auto from_rest = eval_form_secant(rest.opposite, [&](int to, int from) -> Secant {
+        const Eigen::Vector3d dX = rest.X_local.row(to) - rest.X_local.row(from);
+        const Eigen::Vector3d dU0 = u0.row(to) - u0.row(from);
+        return {dX, x0.row(to) - x0.row(from), dU0};
+    });
+    const auto step = eval_form_secant(rest.opposite, [&](int to, int from) -> Secant {
+        return {x0.row(to) - x0.row(from), x1.row(to) - x1.row(from), du.row(to) - du.row(from)};
+    });
+    Forms ab_bar;
+    ab_bar << rest.a_bar(0, 0), rest.a_bar(0, 1), rest.a_bar(1, 1), rest.b_bar(0, 0), rest.b_bar(0, 1),
+        rest.b_bar(1, 1);
+    TriangleMidEdgeFormChange result{
+        .ab_start = step.start,
+        .ab_end = step.end,
+        .strain_start = (from_rest.start - ab_bar) + from_rest.change,
+        .delta_ab = step.change,
+    };
+    if (!result.ab_start.allFinite() || !result.ab_end.allFinite() || !result.strain_start.allFinite() ||
+        !result.delta_ab.allFinite())
+        throw std::domain_error("Triangle mid-edge form change: non-finite fundamental forms");
+    return result;
 }
 
 } // namespace litepgo::fem

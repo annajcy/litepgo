@@ -26,6 +26,13 @@ class SpringEnergy(energy.MeshEnergy):
         )
         return 0.5 * k * stretch**2, g, H
 
+    def eval_energy_change_batch(self, ids, x0, x1, dx):
+        k, l = self.stiffness[ids], self.lengths[ids]
+        s0 = x0[:, 1] - x0[:, 0] - l
+        s1 = x1[:, 1] - x1[:, 0] - l
+        ds = dx[:, 1] - dx[:, 0]
+        return 0.5 * k * (s0 + s1) * ds
+
 
 def main():
     mapping = dof.StencilDofMap(4, [[0, 1], [1, 2], [2, 3]], 1)

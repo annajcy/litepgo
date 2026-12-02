@@ -1,5 +1,6 @@
 #pragma once
 #include "litepgo/fem/material/shell/shell_material_batch.hpp"
+#include <concepts>
 
 namespace litepgo::fem {
 // Material must implement every pointwise derivative, including both mixed derivatives.
@@ -41,6 +42,40 @@ template <class Material> class PointwiseShellAdapter final : public ShellBatchM
                 out.d2W_dab_dtheta->col(p) = Material::eval_d2W_dab_dtheta(input).reshaped();
             if (out.d2W_dab_dabarbbar)
                 out.d2W_dab_dabarbbar->col(p) = Material::eval_d2W_dab_dabarbbar(input).reshaped();
+        }
+    }
+    bool supports_energy_change() const override {
+        return requires(const ShellMaterialChangeInputs& in) {
+            { Material::eval_W_change(in) } -> std::convertible_to<double>;
+        };
+    }
+    Vec eval_energy_change(const ShellMaterialChangeBatch& in) const override {
+        if constexpr (requires(const ShellMaterialChangeInputs& point) {
+                          { Material::eval_W_change(point) } -> std::convertible_to<double>;
+                      }) {
+            detail::check_shell_change_inputs(in, num_parameters());
+            const Eigen::Index n = in.size();
+            Vec dW(n);
+            ShellMaterialChangeInputs point;
+            point.theta.resize(num_parameters());
+            for (Eigen::Index p = 0; p < n; ++p) {
+                point.a_start = unpack(in.ab_start.col(p).head<3>());
+                point.b_start = unpack(in.ab_start.col(p).tail<3>());
+                point.a_end = unpack(in.ab_end.col(p).head<3>());
+                point.b_end = unpack(in.ab_end.col(p).tail<3>());
+                point.strain_start = in.strain_start.col(p);
+                point.delta_ab = in.delta_ab.col(p);
+                point.a_bar = unpack(in.ab_bar.col(p).head<3>());
+                point.b_bar = unpack(in.ab_bar.col(p).tail<3>());
+                point.thickness = in.thickness[p];
+                point.theta = in.theta.col(p);
+                dW[p] = Material::eval_W_change(point);
+            }
+            if (!dW.allFinite())
+                throw std::domain_error("Shell batch material: non-finite energy change");
+            return dW;
+        } else {
+            return ShellBatchMaterial::eval_energy_change(in);
         }
     }
 

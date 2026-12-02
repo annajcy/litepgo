@@ -39,15 +39,17 @@ class PlanePenaltyEnergy::Evaluation final : public energy::EnergyEvaluation {
     Evaluation(const PlanePenaltyEnergy& plane, const ConstVecRef& x) : EnergyEvaluation(plane, x), plane_(plane) {}
 
   private:
-    double compute_incremental_change(EnergyEvaluation& trial, const Vec& increment) override {
-        const auto& end = static_cast<const Evaluation&>(trial);
+    double compute_energy_change_to(EnergyEvaluation& trial, const Vec* increment) override {
+        const auto& end = dynamic_cast<const Evaluation&>(trial);
         energy::detail::CompensatedSum change;
         for (int i = plane_.axis_; i < num_dofs(); i += 3) {
             const double a = -plane_.side_ * (x_[i] - plane_.height_);
-            const double dp = -plane_.side_ * increment[i];
             const double b = -plane_.side_ * (end.x_[i] - plane_.height_);
-            if (a > 0 && b > 0)
+            if (a > 0 && b > 0 && increment) {
+                const double dp = -plane_.side_ * (*increment)[i];
                 change.add(0.5 * plane_.stiffness_ * (a + b) * dp);
+            } else if (a > 0 && b > 0)
+                change.add(0.5 * plane_.stiffness_ * b * b - 0.5 * plane_.stiffness_ * a * a);
             else if (b > 0)
                 change.add(0.5 * plane_.stiffness_ * b * b);
             else if (a > 0)

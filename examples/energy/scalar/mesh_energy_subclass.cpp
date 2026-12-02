@@ -14,6 +14,20 @@ class SpringEnergy final : public energy::MeshEnergy {
         : MeshEnergy(map, 2), stiffness(std::move(k)), lengths(std::move(l)) {}
 
   private:
+    bool supports_energy_change_batch() const override {
+        return true;
+    }
+    Vec eval_energy_change_batch(std::span<const int> ids, const energy::BatchMatrix& x0, const energy::BatchMatrix& x1,
+                                 const energy::BatchMatrix& dx) const override {
+        Vec changes(ids.size());
+        for (Eigen::Index b = 0; b < x0.rows(); ++b) {
+            const double k = stiffness[ids[b]], l = lengths[ids[b]];
+            const double s0 = x0(b, 1) - x0(b, 0) - l, s1 = x1(b, 1) - x1(b, 0) - l;
+            const double ds = dx(b, 1) - dx(b, 0);
+            changes[b] = .5 * k * (s0 + s1) * ds;
+        }
+        return changes;
+    }
     Vec eval_batch(std::span<const int> ids, const energy::BatchMatrix& x, energy::BatchMatrix* g,
                    energy::BatchMatrix* H) const override {
         Vec values(ids.size());

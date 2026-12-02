@@ -227,6 +227,35 @@ TEST(TriangleMidEdgeKinematics, RejectsDegenerateFacesCancellingNormalsAndOverfl
     EXPECT_THROW(eval_triangle_mid_edge_kinematics(cancelling, {-1, -1, 3}), std::domain_error);
     EXPECT_THROW(eval_triangle_mid_edge_kinematics(1e200 * x, {3, 4, 5}), std::domain_error);
 }
+
+TEST(TriangleMidEdgeKinematics, FormChangeMatchesEndpointsAndRejectsDegeneratePoses) {
+    const Eigen::MatrixXd X = curved_stencil().array() + 25.0;
+    const TriangleMidEdgeRestData rest(X, {3, 4, 5});
+    Eigen::MatrixXd u0 = Eigen::MatrixXd::Zero(6, 3), du = Eigen::MatrixXd::Zero(6, 3);
+    u0 << 0.02, -0.01, 0.03, -0.01, 0.04, 0.02, 0.03, 0.01, -0.02, -0.02, 0.02, 0.05, 0.01, -0.03, 0.01, 0.02, 0.01,
+        -0.04;
+    du << 1e-15, -2e-15, 3e-15, -1e-15, 2e-15, -1e-15, 2e-15, 1e-15, -3e-15, -3e-15, 1e-15, 2e-15, 1e-15, -1e-15, 2e-15,
+        -2e-15, 3e-15, -1e-15;
+    Eigen::MatrixXd D;
+    const auto start = pack(eval_triangle_mid_edge_kinematics(X + u0, rest.opposite, &D));
+    const auto change = eval_triangle_mid_edge_form_change(rest, u0, u0 + du, du);
+    EXPECT_TRUE(change.ab_start.isApprox(start, 1e-12));
+    EXPECT_TRUE(change.strain_start.isApprox(start - pack({rest.a_bar, rest.b_bar}), 1e-11));
+    const Vec directional = D * du.reshaped<Eigen::RowMajor>();
+    EXPECT_TRUE(change.delta_ab.isApprox(directional, 1e-11));
+
+    Eigen::MatrixXd collapsed = u0;
+    collapsed.row(2) = X.row(0) - X.row(2) + u0.row(0);
+    EXPECT_THROW(eval_triangle_mid_edge_form_change(rest, u0, collapsed, collapsed - u0), std::domain_error);
+
+    Eigen::Matrix<double, 4, 3> hinge;
+    hinge << 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0;
+    const TriangleMidEdgeRestData hinge_rest(hinge, {3, -1, -1});
+    Eigen::Matrix<double, 4, 3> fold = Eigen::Matrix<double, 4, 3>::Zero();
+    fold.row(3) = Eigen::RowVector3d(-1, -1, 0); // Reflect vertex 3 onto vertex 0 so adjacent normals cancel.
+    EXPECT_THROW(eval_triangle_mid_edge_form_change(hinge_rest, Eigen::Matrix<double, 4, 3>::Zero(), fold, fold),
+                 std::domain_error);
+}
 } // namespace
 
 } // namespace litepgo::fem::test

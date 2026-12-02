@@ -81,7 +81,9 @@ At boundary edges set $c_k=0$, corresponding to one-sided normal
 extrapolation. This does not impose a clamped boundary director. The sign agrees
 with the smooth convention $b_{\alpha\beta}=n\cdot x_{,\alpha\beta}$.
 The numerical routine `eval_triangle_mid_edge_kinematics` returns $a,b$
-and optional analytic first/second derivatives with respect to the full stencil.
+and optional analytic first/second derivatives with respect to the full stencil;
+`eval_triangle_mid_edge_form_change` computes exact secant increments of $(a,b)$
+across a displacement step with the same degeneracy checks.
 Collapsed triangles and cancelling averaged normals are invalid.
 
 ## Koiter StVK density and integration

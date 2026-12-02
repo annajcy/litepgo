@@ -82,7 +82,7 @@ class WeightedSumEnergy::Evaluation final : public EnergyEvaluation {
     }
 
   private:
-    double compute_incremental_change(EnergyEvaluation& trial, const Vec& increment) override {
+    double compute_energy_change_to(EnergyEvaluation& trial, const Vec* increment) override {
         auto& end = dynamic_cast<Evaluation&>(trial);
         detail::CompensatedSum delta;
         for (size_t i = 0; i < children_.size(); ++i)

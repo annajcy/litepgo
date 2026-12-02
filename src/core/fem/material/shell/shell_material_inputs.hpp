@@ -15,4 +15,18 @@ struct ShellMaterialInputs {
     Eigen::VectorXd theta;
 };
 
+// Endpoint fundamental forms and cancellation-free secant increments for W(end) - W(start).
+struct ShellMaterialChangeInputs {
+    Eigen::Matrix2d a_start;
+    Eigen::Matrix2d b_start;
+    Eigen::Matrix2d a_end;
+    Eigen::Matrix2d b_end;
+    Eigen::Matrix<double, 6, 1> strain_start; // ab_start - ab_bar
+    Eigen::Matrix<double, 6, 1> delta_ab;     // ab_end - ab_start
+    Eigen::Matrix2d a_bar;
+    Eigen::Matrix2d b_bar;
+    double thickness;
+    Eigen::VectorXd theta;
+};
+
 } // namespace litepgo::fem
