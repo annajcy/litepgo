@@ -4,6 +4,7 @@
 #include <tbb/task_group.h>
 
 #include "litepgo/dof/vertex_dof_map.hpp"
+#include "litepgo/energy/scalar/detail/compensated_sum.hpp"
 #include "litepgo/energy/scalar/mesh_energy.hpp"
 #include "litepgo/fem/assembly/basis_dof_transform.hpp"
 #include "litepgo/fem/assembly/dof_derivatives.hpp"
@@ -92,7 +93,7 @@ template <Basis3D UBasis, Quadrature3D Q> class VolumetricFemEnergy final : publ
             transforms_[e].pullback_into(g ? &*g : nullptr, H ? &*H : nullptr);
         };
 
-        const VolumetricMaterialBatch batch = gather(ids, inputs, nullptr);
+        const VolumetricMaterialBatch batch = gather(ids, inputs);
         Vec W;
         Eigen::Matrix<double, 9, Eigen::Dynamic> P;
         Eigen::Matrix<double, 81, Eigen::Dynamic> A;
@@ -115,35 +116,16 @@ template <Basis3D UBasis, Quadrature3D Q> class VolumetricFemEnergy final : publ
         return values;
     }
 
-    // Material inputs at every (row, point), point-major within rows; optionally the dF of deltas.
-    VolumetricMaterialBatch gather(std::span<const int> ids, const energy::BatchMatrix& inputs,
-                                   const energy::BatchMatrix* deltas,
-                                   Eigen::Matrix<double, 9, Eigen::Dynamic>* dF = nullptr) const {
+    using PackedGradients = Eigen::Matrix<double, 9, Eigen::Dynamic>;
+
+    PackedGradients gather_gradients(std::span<const int> ids, const energy::BatchMatrix& inputs) const {
         const Eigen::Index count = inputs.rows();
-        VolumetricMaterialBatch batch;
-        batch.F.resize(9, count * Q::num_points);
-        batch.Fp.resize(9, count * Q::num_points);
-        batch.theta.resize(material_->num_parameters(), count * Q::num_points);
-        if (dF)
-            dF->resize(9, count * Q::num_points);
+        PackedGradients gradients(9, count * Q::num_points);
         auto gather_row = [&](Eigen::Index b) {
             const auto e = static_cast<std::size_t>(ids[b]);
             const Vec c = local_coefficients(e, inputs.row(b));
-            const Vec dc = deltas ? local_coefficients(e, deltas->row(b)) : Vec();
-            for (int q = 0; q < Q::num_points; ++q) {
-                const Eigen::Index point = b * Q::num_points + q;
-                batch.F.col(point).noalias() = deformation_jacobians_[e][q] * c;
-                batch.F.col(point).reshaped(3, 3).diagonal().array() += 1;
-                if (!batch.F.col(point).allFinite())
-                    throw std::domain_error("VolumetricFemEnergy: non-finite deformation gradient");
-                batch.Fp.col(point) = Fp_[e][q].reshaped();
-                batch.theta.col(point) = theta_[e][q];
-                if (dF) {
-                    dF->col(point).noalias() = deformation_jacobians_[e][q] * dc;
-                    if (!dF->col(point).allFinite())
-                        throw std::domain_error("VolumetricFemEnergy: non-finite input increment");
-                }
-            }
+            for (int q = 0; q < Q::num_points; ++q)
+                gradients.col(b * Q::num_points + q).noalias() = deformation_jacobians_[e][q] * c;
         };
         if (count == 1) {
             gather_row(0);
@@ -152,15 +134,65 @@ template <Basis3D UBasis, Quadrature3D Q> class VolumetricFemEnergy final : publ
             tbb::task_group_context context(tbb::task_group_context::isolated);
             tbb::parallel_for(Eigen::Index(0), count, gather_row, context);
         }
+        if (!gradients.allFinite())
+            throw std::domain_error("VolumetricFemEnergy: non-finite displacement gradient");
+        return gradients;
+    }
+    static void add_identity(PackedGradients& gradients) {
+        for (int i : {0, 4, 8})
+            gradients.row(i).array() += 1.;
+    }
+    VolumetricMaterialBatch gather(std::span<const int> ids, const energy::BatchMatrix& inputs,
+                                   PackedGradients* grad_u = nullptr) const {
+        VolumetricMaterialBatch batch;
+        batch.F = gather_gradients(ids, inputs);
+        if (grad_u)
+            *grad_u = batch.F;
+        add_identity(batch.F);
+        batch.Fp.resize(9, batch.size());
+        batch.theta.resize(material_->num_parameters(), batch.size());
+        for (Eigen::Index b = 0; b < inputs.rows(); ++b) {
+            const auto e = static_cast<std::size_t>(ids[b]);
+            for (int q = 0; q < Q::num_points; ++q) {
+                const auto p = b * Q::num_points + q;
+                batch.Fp.col(p) = Fp_[e][q].reshaped();
+                batch.theta.col(p) = theta_[e][q];
+            }
+        }
         return batch;
+    }
+
+    bool supports_energy_change_batch() const override {
+        return material_->supports_energy_change();
+    }
+    Vec eval_energy_change_batch(std::span<const int> ids, const energy::BatchMatrix& start,
+                                 const energy::BatchMatrix& end, const energy::BatchMatrix& deltas) const override {
+        VolumetricMaterialChangeBatch batch;
+        batch.start = gather(ids, start, &batch.grad_u_start);
+        batch.F_end = gather_gradients(ids, end);
+        add_identity(batch.F_end);
+        batch.delta_F = gather_gradients(ids, deltas);
+        const Vec dW = material_->eval_energy_change(batch);
+        if (dW.size() != batch.start.size())
+            throw std::logic_error("Volumetric batch material: invalid energy change dimensions");
+        if (!dW.allFinite())
+            throw std::domain_error("Volumetric batch material: non-finite energy change");
+        Vec changes(start.rows());
+        for (Eigen::Index b = 0; b < changes.size(); ++b) {
+            energy::detail::CompensatedSum sum;
+            for (int q = 0; q < Q::num_points; ++q)
+                sum.add(integration_[ids[b]].point(q).w_dV * dW[b * Q::num_points + q]);
+            changes[b] = sum.value();
+        }
+        return changes;
     }
 
     Vec eval_feasible_step_batch(std::span<const int> ids, const energy::BatchMatrix& inputs,
                                  const energy::BatchMatrix& deltas) const override {
         Vec steps(ids.size());
 
-        Eigen::Matrix<double, 9, Eigen::Dynamic> dF;
-        const VolumetricMaterialBatch batch = gather(ids, inputs, &deltas, &dF);
+        const VolumetricMaterialBatch batch = gather(ids, inputs);
+        const PackedGradients dF = gather_gradients(ids, deltas);
         const Vec bounds = material_->eval_feasible_step(batch, dF);
         if (bounds.size() != batch.size())
             throw std::logic_error("VolumetricFemEnergy: invalid batch feasible-step dimensions");

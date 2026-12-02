@@ -157,7 +157,10 @@ Vec default_feasible_step(const VolumetricMaterialBatch& in, const Eigen::Matrix
 PyVolumetricMaterial::PyVolumetricMaterial(nb::handle instance)
     : instance_(instance), num_parameters_(read_num_parameters(instance)),
       has_feasible_step_(
-          !instance.type().attr("eval_feasible_step").is(nb::type<PyVolumetricMaterial>().attr("eval_feasible_step"))) {
+          !instance.type().attr("eval_feasible_step").is(nb::type<PyVolumetricMaterial>().attr("eval_feasible_step"))),
+      has_energy_change_(nb::hasattr(instance, "eval_energy_change")) {
+    if (has_energy_change_ && !PyCallable_Check(instance.attr("eval_energy_change").ptr()))
+        throw nb::type_error("material eval_energy_change must be callable");
     if (!PyCallable_Check(instance.attr("eval_feasible_step").ptr()))
         throw nb::type_error("material eval_feasible_step must be callable");
 }
@@ -193,6 +196,20 @@ void PyVolumetricMaterial::eval(const VolumetricMaterialBatch& in, VolumetricMat
         read_matrices(instance, result, "d2W_dF_dFp", {count, 3, 3, 3, 3}, 3, 9, *out.d2W_dF_dFp);
         permute_matrix_columns(*out.d2W_dF_dFp);
     }
+}
+
+Vec PyVolumetricMaterial::eval_energy_change(const VolumetricMaterialChangeBatch& in) const {
+    if (!has_energy_change_)
+        return VolumetricBatchMaterial::eval_energy_change(in);
+    detail::check_volumetric_change_inputs(in, num_parameters_);
+    nb::gil_scoped_acquire gil;
+    nb::dict wrapped;
+    wrapped["dW"] =
+        instance_.attr("eval_energy_change")(matrices(in.start.F), matrices(in.F_end), matrices(in.grad_u_start),
+                                             matrices(in.delta_F), matrices(in.start.Fp), rows(in.start.theta));
+    Vec changes;
+    read_vector(instance_, wrapped, "dW", static_cast<size_t>(in.start.size()), changes);
+    return changes;
 }
 
 Vec PyVolumetricMaterial::eval_feasible_step(const VolumetricMaterialBatch& in,
@@ -414,6 +431,7 @@ nb::object volume_feasible_step(const VolumetricBatchMaterial& material, nb::obj
 void bind_batch_materials(nb::module_& m) {
     nb::class_<VolumetricBatchMaterial>(m, "VolumetricBatchMaterial")
         .def_prop_ro("num_parameters", &VolumetricBatchMaterial::num_parameters)
+        .def_prop_ro("supports_energy_change", &VolumetricBatchMaterial::supports_energy_change)
         .def("eval", &volume_eval, "F"_a, "Fp"_a, "theta"_a, nb::kw_only(), "outputs"_a)
         .def(
             "eval_feasible_step",

@@ -93,6 +93,10 @@ class PyVolumetricMaterial(_native.PyVolumetricMaterial):
 
     Optional:
 
+    - ``eval_energy_change(F_start, F_end, grad_u_start, delta_F, Fp, theta) -> (N,)``:
+      signed density changes at fixed Fp and theta. The first four arrays have shape
+      (N,3,3). grad_u_start and delta_F come directly from the displacement and its
+      increment. FEM applies reference-volume weights to the returned densities.
     - ``eval_feasible_step(F, Fp, theta, dF) -> (N,)``: a conservative bound in
       [0,1] keeping each point feasible on F + t dF, t in [0, bound]. The inherited
       default keeps det(F) > 0 and can be called directly or with super().

@@ -102,6 +102,16 @@ Test Python materials with requests for every output before using them in a solv
 Compute shared intermediate values (for example $F_p^{-1}$, $\log\det F_e$ or a
 Torch graph) once per call.
 
+To supply signed density changes at fixed `Fp` and `theta`, define
+`eval_energy_change(F_start, F_end, grad_u_start, delta_F, Fp, theta)` and
+return an `(N,)` array of finite densities per original reference volume.
+The first four arrays have shape `(N,3,3)`. Assembly computes
+`grad_u_start` from the starting displacement and `delta_F` from the
+displacement increment, so both survive rounding in the endpoint gradients.
+Each batch receives all quadrature points of its elements. Assembly applies
+the quadrature weights. Materials that omit the method use cached element
+energies for `energy_change_to`.
+
 The inherited `eval_feasible_step(F, Fp, theta, dF)` is directly callable and
 returns an $(N,)$ bound in $[0,1]$ keeping $\det F>0$ along $F+t\,dF$ using the
 native determinant-step routine. For fixed $F_p$ with positive determinant this
@@ -222,9 +232,9 @@ FEM constructors accept `std::shared_ptr<const VolumetricBatchMaterial>` or the
 shell equivalent as their first argument. Native batch implementations derive
 from the appropriate base and implement `num_parameters()` and `eval(inputs,
 outputs)`. Volumetric implementations also provide `eval_feasible_step(inputs,
-dF)`; shell implementations may optionally override `supports_energy_change()`
-and `eval_energy_change(inputs)` (auto-forwarded by `PointwiseShellAdapter` when
-the pointwise material defines `eval_W_change`). Non-null output pointers request results, which the material resizes and
+dF)`. Both material families can override `supports_energy_change()` and
+`eval_energy_change(inputs)`. Their pointwise adapters detect `eval_W_change`
+at compile time. Non-null output pointers request results, which the material resizes and
 writes. Columns hold independent points in native column-major packing.
 
 ```cpp

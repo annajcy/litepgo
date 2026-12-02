@@ -62,6 +62,12 @@ $$
 $9\times9$ derivative using column-major vectorization. The gradient of
 integrated energy is the positive nodal force used by the examples.
 
+For two evaluations of the same model, `a.energy_change_to(b)` integrates
+`NeoHookean.eval_W_change` at fixed plastic state and parameters. The material
+uses the relative elastic-gradient increment to evaluate the log-volume change
+with `log1p` for small steps. Near rest it retains the quadratic work even
+when the two deformation gradients round to the same matrix.
+
 ## Complete one-tet energy
 
 ```python

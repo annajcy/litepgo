@@ -2,6 +2,7 @@
 #include "litepgo/fem/kinematics/positive_det_feasible_step.hpp"
 #include "litepgo/fem/material/volumetric/multiplicative_kinematics.hpp"
 
+#include <Eigen/Cholesky>
 #include <Eigen/LU>
 #include <algorithm>
 #include <cmath>
@@ -20,6 +21,55 @@ double eval_log_det_Fe(const Eigen::Matrix3d& Fe, const Eigen::VectorXd& theta) 
         throw std::domain_error("NeoHookean requires finite det(Fe) > 0");
     }
     return std::log(det_Fe);
+}
+
+// Quadratic terms of det(I + A) - 1 (sum of 2x2 principal minors).
+double quadratic_det_terms(const Eigen::Matrix3d& A) {
+    return A.topLeftCorner<2, 2>().determinant() + A.bottomRightCorner<2, 2>().determinant() +
+           (A(0, 0) * A(2, 2) - A(0, 2) * A(2, 0));
+}
+
+// Quadratic and cubic terms of det(I + A) - 1.
+double higher_det_terms(const Eigen::Matrix3d& A) {
+    return quadratic_det_terms(A) + A.determinant();
+}
+
+// Multiply factors in frexp/ldexp space so representable products neither underflow nor overflow.
+double scaled_product(double a, double b, double c, int shift = 0) {
+    if (a == 0.0 || b == 0.0 || c == 0.0)
+        return 0.0;
+    int ea = 0, eb = 0, ec = 0;
+    const double ma = std::frexp(a, &ea), mb = std::frexp(b, &eb), mc = std::frexp(c, &ec);
+    return std::ldexp(ma * mb * mc, ea + eb + ec + shift);
+}
+
+double scaled_product(double a, double b, int shift) {
+    return scaled_product(a, b, 1.0, shift);
+}
+
+// det(I + A) - 1 can lose accuracy for large, nearly cancelling matrix terms.
+double log_det_increment(const Eigen::Matrix3d& A, double delta_J, double endpoint_log) {
+    if (std::abs(delta_J) <= 0.5) {
+        const double candidate = std::log1p(delta_J);
+        if (A.cwiseAbs().maxCoeff() <= 0.5 ||
+            std::abs(candidate - endpoint_log) <= 32 * std::numeric_limits<double>::epsilon())
+            return candidate;
+    }
+    return endpoint_log;
+}
+
+// The series retains the quadratic work when log1p(x) rounds to x.
+double x_minus_log1p(double x) {
+    if (std::abs(x) > 0.125)
+        return x - std::log1p(x);
+    double power = x * x, sum = 0.;
+    for (int k = 2;; ++k) {
+        const double next = sum + power / k;
+        if (next == sum)
+            return sum;
+        sum = next;
+        power *= -x;
+    }
 }
 
 Eigen::Matrix3d eval_inv_Fe_T(const Eigen::Matrix3d& Fe) {
@@ -67,6 +117,74 @@ double NeoHookean::eval_W(const VolumetricMaterialInputs& inputs) {
     const Eigen::Matrix3d& Fe = kinematics.elastic_gradient();
     const double log_det_Fe = eval_log_det_Fe(Fe, theta);
     return kinematics.eval_W(eval_psi(Fe, theta, log_det_Fe));
+}
+
+double NeoHookean::eval_W_change(const VolumetricMaterialChangeInputs& inputs) {
+    const auto& [F0, F1, grad_u0, dF, Fp, theta] = inputs;
+    if (!F1.allFinite() || !grad_u0.allFinite() || !dF.allFinite())
+        throw std::invalid_argument("NeoHookean change requires finite gradients");
+    const MultiplicativeKinematics kin(F0, Fp);
+    const auto& Fe0 = kin.elastic_gradient();
+    const auto& inv_Fp = kin.inverse_plastic_gradient();
+    const Eigen::Matrix3d Fe1 = F1 * inv_Fp, dFe = dF * inv_Fp;
+    const double log0 = eval_log_det_Fe(Fe0, theta), log1 = eval_log_det_Fe(Fe1, theta);
+    const double lambda = theta[0], mu = theta[1];
+
+    // Form H = Fe0 - I from grad_u0 where 1 - Fp_ii is exact, so sub-ULP strains survive.
+    Eigen::Matrix3d F_minus_Fp = F0 - Fp;
+    for (int i = 0; i < 3; ++i)
+        if (Fp(i, i) >= 0.5 && Fp(i, i) <= 2.)
+            F_minus_Fp(i, i) = grad_u0(i, i) + (1. - Fp(i, i));
+    const Eigen::Matrix3d H = F_minus_Fp * inv_Fp;
+    // Rotation-invariant metric strain E0 = C0 - I = H + H^T + H^T H preserves tiny strains even after rigid rotations.
+    const Eigen::Matrix3d E0 = H.cwiseAbs().maxCoeff() <= 1e100
+                                   ? Eigen::Matrix3d(H + H.transpose() + H.transpose() * H)
+                                   : Eigen::Matrix3d(Fe0.transpose() * Fe0 - Eigen::Matrix3d::Identity());
+    const double log_start = E0.cwiseAbs().maxCoeff() <= 0.5
+                                 ? 0.5 * log_det_increment(E0, E0.trace() + higher_det_terms(E0), 2. * log0)
+                                 : log_det_increment(H, H.trace() + higher_det_terms(H), log0);
+
+    const Eigen::Matrix3d M = Fe0.partialPivLu().solve(dFe);
+    const double delta_J = M.trace() + higher_det_terms(M);
+    const double dlog = log_det_increment(M, delta_J, log1 - log0);
+    const double log_mid = std::abs(delta_J) <= 0.5 ? log_start + 0.5 * dlog : 0.5 * (log0 + log1);
+
+    const double dFe_max = dFe.cwiseAbs().maxCoeff();
+    double mu_shear = 0.0;
+    if (dFe_max == 0.0) {
+        mu_shear = 0.0;
+    } else if (dFe_max < 0x1p-200) {
+        // Scale tiny increments by an exact power of two so O(dFe^2) shear terms do not underflow before * mu.
+        int exp = 0;
+        std::frexp(dFe_max, &exp);
+        const int shift = -exp;
+        const Eigen::Matrix3d dFe_s = dFe * std::ldexp(1.0, shift);
+        const Eigen::Matrix3d C0 = Fe0.transpose() * Fe0;
+        const Eigen::LDLT<Eigen::Matrix3d> C0_ldlt(C0);
+        const Eigen::Matrix3d dC1 = Fe0.transpose() * dFe_s + dFe_s.transpose() * Fe0;
+        const Eigen::Matrix3d dC2 = dFe_s.transpose() * dFe_s;
+        const Eigen::Matrix3d S1 = C0_ldlt.solve(dC1);
+        const Eigen::Matrix3d S2 = C0_ldlt.solve(dC2);
+        const double tr_S1 = S1.trace();
+        const double lin = 0.5 * E0.cwiseProduct(S1).sum();
+        const double quad = 0.5 * E0.cwiseProduct(S2).sum() - 0.5 * quadratic_det_terms(S1) + 0.25 * tr_S1 * tr_S1;
+        mu_shear = scaled_product(mu, lin, -shift) + scaled_product(mu, quad, -2 * shift);
+    } else {
+        // Use rotation-invariant metric change dC = C1 - C0 and S = C0^-1 dC so pure rotations cancel identically.
+        const Eigen::Matrix3d C0 = Fe0.transpose() * Fe0;
+        const Eigen::Matrix3d dC = Fe0.transpose() * dFe + dFe.transpose() * Fe0 + dFe.transpose() * dFe;
+        const Eigen::Matrix3d S = C0.ldlt().solve(dC);
+        const double higher_S = higher_det_terms(S);
+        const double delta_C = S.trace() + higher_S;
+        if (S.cwiseAbs().maxCoeff() <= 0.5 && std::abs(delta_C) <= 0.5) {
+            const double shear = 0.5 * (E0.cwiseProduct(S).sum() - higher_S + x_minus_log1p(delta_C));
+            mu_shear = mu * shear;
+        } else {
+            const double shear = (0.5 * Fe0 + 0.5 * Fe1).cwiseProduct(dFe).sum() - dlog;
+            mu_shear = mu * shear;
+        }
+    }
+    return kin.eval_W(mu_shear + scaled_product(lambda, log_mid, dlog));
 }
 
 Eigen::Matrix3d NeoHookean::eval_dW_dF(const VolumetricMaterialInputs& inputs) {

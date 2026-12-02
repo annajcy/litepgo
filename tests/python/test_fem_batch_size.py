@@ -138,3 +138,66 @@ def test_koiter_sub_ulp_strain_from_rest():
         assert a.value == b.value == 0.
         assert a.energy_change_to(b) == pytest.approx(expected, rel=1e-14, abs=0)
         assert b.energy_change_to(a) == pytest.approx(-expected, rel=1e-14, abs=0)
+
+
+def neohookean_unit_tet(lam, mu):
+    nodes = np.vstack([np.zeros(3), np.eye(3)])
+    topology = mesh.TetTopology(4, np.array([[0, 1, 2, 3]], dtype=np.int32))
+    mapping = dof.VertexDofMap(topology, 3)
+    material = fem.PointwiseVolumetricAdapter[fem.NeoHookean]()
+    model = fem.VolumetricFemEnergy[fem.TetP1Basis, fem.TetCentroidQuadrature](
+        material, mapping, rest_fields(fem.InterpolatedResponse[fem.TetP1Basis], mapping, nodes.ravel()),
+        constant_fields(np.eye(3), 1), constant_fields(np.array([lam, mu]), 1))
+    assert material.supports_energy_change
+
+    return model
+
+
+def test_neohookean_sub_ulp_stretch_from_rest():
+    model = neohookean_unit_tet(2., 3.)
+
+    def at(stretch):
+        u = np.zeros(12)
+        u[3] = stretch
+        return model.evaluate(u)
+
+    h = 2.**-58
+    for p, q in [(0., h), (h, 2*h)]:
+        a, b = at(p), at(q)
+        # The first surviving term is (mu + lambda/2) * stretch^2, times tet volume 1/6.
+        expected = (3. + 2./2) * (q*q - p*p) / 6
+        assert a.value == b.value == 0.
+        assert a.energy_change_to(b) == pytest.approx(expected, rel=2e-14, abs=0)
+        assert b.energy_change_to(a) == pytest.approx(-expected, rel=2e-14, abs=0)
+
+def assert_tet_change(model, G0, G1, expected):
+    # On the unit tet the three non-origin vertices sample the columns of grad u.
+    a, b = (model.evaluate(np.r_[np.zeros(3), G.T.ravel()]) for G in (G0, G1))
+    assert a.energy_change_to(b) == pytest.approx(expected, rel=2e-14, abs=0)
+    assert b.energy_change_to(a) == pytest.approx(-expected, rel=2e-14, abs=0)
+
+
+def test_neohookean_skew_increment_quartic_work():
+    model = neohookean_unit_tet(2., 3.)
+    h = 2.**-30
+    G = np.array([[0., -h, 0.], [h, 0., 0.], [0., 0., 0.]])
+    # J = 1+h^2, W = mu*(h^2-log J) + lambda/2*(log J)^2.
+    for p, q in [(0, 1), (1, 2)]:
+        assert_tet_change(model, p*G, q*G, 2.5 * (q**4-p**4) * h**4 / 6)
+
+
+@pytest.mark.parametrize("lam", [0., 2.])
+def test_neohookean_sub_ulp_stretch_after_half_turn(lam):
+    model = neohookean_unit_tet(lam, 3.)
+    G = np.diag([-2., -2., 0.])
+    h = 2.**-58
+    # Rotating about the stretch axis leaves the uniaxial density unchanged.
+    assert_tet_change(model, G, G + np.diag([0., 0., h]), (3. + lam/2) * h*h / 6)
+
+
+@pytest.mark.parametrize("lam,mu", [(2.**1000, 3.), (0., 2.**1000)])
+def test_neohookean_weighted_work_survives_underflow(lam, mu):
+    model = neohookean_unit_tet(lam, mu)
+    h = 2.**-560
+    # h*h underflows, but the weighted quadratic work is representable.
+    assert_tet_change(model, np.zeros((3, 3)), np.diag([h, 0., 0.]), ((mu + lam/2) * h) * h / 6)

@@ -44,6 +44,7 @@ combines its children's changes with compensated summation.
 | --- | --- |
 | Plane penalty | For a vertex penetrating at both ends, multiply its signed penetration increment by the average endpoint penalty force. On entering or leaving contact, use the active endpoint's penalty energy. |
 | IPC Toolkit | Match the two evaluations' active features. For a shared feature, use the increment of squared distance and a log-ratio for the barrier. Include changes in the edge mollifier and the feature weight. An entering or departing feature contributes its endpoint energy. |
+| Volumetric FEM with an incremental material (e.g. `NeoHookean`) | Map the displacement increment to a deformation-gradient increment at each quadrature point. Integrate the signed density changes with the physical reference-volume weights. |
 | Mid-edge shell with incremental material hook (e.g. `KoiterStVK`) | Compute finite secant changes of the metric and curvature from edge displacements in the kinematics layer, then evaluate the material's density-change hook (such as `KoiterStVK` midpoint stress contracted with the form increment) and integrate over reference area per batch. |
 | Other mesh energies | Subclasses may override `eval_energy_change_batch`; otherwise each evaluation retains its element energies and subtracts corresponding element values with compensated summation in element order. |
 | Other scalar energies | The default subtracts the two cached scalar values. |

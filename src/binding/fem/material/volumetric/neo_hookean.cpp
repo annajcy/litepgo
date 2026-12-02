@@ -26,6 +26,13 @@ template <class M> void bind_neo_hookean(nb::module_& m, const char* name) {
     LITEPGO_VOLUMETRIC(eval_d2W_dF_dFp);
 #undef LITEPGO_VOLUMETRIC
     cls.def_static(
+        "eval_W_change",
+        [](const Eigen::Matrix3d& F_start, const Eigen::Matrix3d& F_end, const Eigen::Matrix3d& grad_u_start,
+           const Eigen::Matrix3d& delta_F, const Eigen::Matrix3d& Fp, const Eigen::VectorXd& theta) {
+            return M::eval_W_change({F_start, F_end, grad_u_start, delta_F, Fp, theta});
+        },
+        "F_start"_a, "F_end"_a, "grad_u_start"_a, "delta_F"_a, "Fp"_a, "theta"_a);
+    cls.def_static(
         "eval_feasible_step",
         [](const Eigen::Matrix3d& F, const Eigen::Matrix3d& Fp, const Eigen::VectorXd& theta, const Eigen::Matrix3d& dF,
            const Eigen::Matrix3d& dFp, const Eigen::VectorXd& dtheta) {

@@ -15,6 +15,9 @@ class MultiplicativeKinematics final {
     const Eigen::Matrix3d& elastic_gradient() const {
         return Fe_;
     }
+    const Eigen::Matrix3d& inverse_plastic_gradient() const {
+        return inv_Fp_;
+    }
     double plastic_volume_ratio() const {
         return det_Fp_;
     }

@@ -16,6 +16,7 @@ class NeoHookean final {
     static constexpr int num_parameters = 2;
 
     static double eval_W(const VolumetricMaterialInputs& inputs);
+    static double eval_W_change(const VolumetricMaterialChangeInputs& inputs);
     static Eigen::Matrix3d eval_dW_dF(const VolumetricMaterialInputs& inputs);
     static Eigen::Matrix<double, 9, 9> eval_d2W_dF2(const VolumetricMaterialInputs& inputs);
 

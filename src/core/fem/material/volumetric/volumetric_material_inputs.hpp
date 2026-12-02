@@ -8,4 +8,10 @@ struct VolumetricMaterialInputs {
     Eigen::Matrix3d Fp;    // Plastic part of F = Fe * Fp; Fe is the elastic deformation gradient.
     Eigen::VectorXd theta; // Model-specific parameters; NeoHookean uses [lambda, mu].
 };
+
+// grad_u_start and delta_F are computed before adding the identity or rounding endpoints.
+struct VolumetricMaterialChangeInputs {
+    Eigen::Matrix3d F_start, F_end, grad_u_start, delta_F, Fp;
+    Eigen::VectorXd theta;
+};
 } // namespace litepgo::fem

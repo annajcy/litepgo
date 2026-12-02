@@ -2,6 +2,8 @@
 #include "litepgo/fem/material/volumetric/volumetric_material_batch.hpp"
 #include "litepgo/fem/material/volumetric/volumetric_material_inputs.hpp"
 
+#include <concepts>
+
 namespace litepgo::fem {
 // Material must implement every pointwise derivative, including both mixed derivatives.
 // Only requested outputs are evaluated.
@@ -41,6 +43,30 @@ template <class Material> class PointwiseVolumetricAdapter final : public Volume
                 out.d2W_dF_dFp->col(p) = Material::eval_d2W_dF_dFp(input).reshaped();
         }
     }
+    bool supports_energy_change() const override {
+        return has_energy_change;
+    }
+    Vec eval_energy_change(const VolumetricMaterialChangeBatch& in) const override {
+        if constexpr (has_energy_change) {
+            detail::check_volumetric_change_inputs(in, num_parameters());
+            Vec changes(in.start.size());
+            VolumetricMaterialChangeInputs point;
+            for (Eigen::Index p = 0; p < changes.size(); ++p) {
+                point.F_start = in.start.F.col(p).reshaped(3, 3);
+                point.F_end = in.F_end.col(p).reshaped(3, 3);
+                point.grad_u_start = in.grad_u_start.col(p).reshaped(3, 3);
+                point.delta_F = in.delta_F.col(p).reshaped(3, 3);
+                point.Fp = in.start.Fp.col(p).reshaped(3, 3);
+                point.theta = in.start.theta.col(p);
+                changes[p] = Material::eval_W_change(point);
+            }
+            if (!changes.allFinite())
+                throw std::domain_error("Volumetric batch material: non-finite energy change");
+            return changes;
+        } else {
+            return VolumetricBatchMaterial::eval_energy_change(in);
+        }
+    }
     Vec eval_feasible_step(const VolumetricMaterialBatch& in,
                            const Eigen::Matrix<double, 9, Eigen::Dynamic>& dF) const override {
         detail::check_volumetric_batch_inputs(in, num_parameters());
@@ -57,6 +83,9 @@ template <class Material> class PointwiseVolumetricAdapter final : public Volume
     }
 
   private:
+    static constexpr bool has_energy_change = requires(const VolumetricMaterialChangeInputs& in) {
+        { Material::eval_W_change(in) } -> std::convertible_to<double>;
+    };
     static VolumetricMaterialInputs point(const VolumetricMaterialBatch& in, Eigen::Index p) {
         return {in.F.col(p).reshaped(3, 3), in.Fp.col(p).reshaped(3, 3), in.theta.col(p)};
     }

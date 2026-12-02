@@ -534,3 +534,65 @@ def test_shell_pointwise_adapter_exposes_batch_outputs():
         native.eval(ab, ab_bar, thickness[:0], theta, outputs=("W",))
     with pytest.raises(ValueError, match="Unknown material output"):
         native.eval(ab, ab_bar, thickness, theta, outputs=("typo",))
+
+
+@pytest.mark.parametrize("case", [CASES[0], CASES[1], CASES[3]], ids=["TetP1", "HexQ1", "Hermite"])
+def test_volume_material_change(case):
+    _, mapping, X, Fp, theta, u, key = volume_problem(case)
+    constructor = fem.VolumetricFemEnergy[key]
+    batches = []
+
+    class Incremental(PointwiseNeoHookean):
+        def eval_energy_change(self, F_start, F_end, grad_u_start, delta_F, Fp, theta):
+            batches.append(len(F_start))
+            np.testing.assert_array_equal(F_start, np.eye(3) + grad_u_start)
+            return np.array([fem.NeoHookean.eval_W_change(*point)
+                             for point in zip(F_start, F_end, grad_u_start, delta_F, Fp, theta)])
+
+    assert not PointwiseNeoHookean().supports_energy_change
+    fallback = constructor(PointwiseNeoHookean(), mapping, X, Fp, theta)
+    a, b = fallback.evaluate(u), fallback.evaluate(2*u)
+    assert a.energy_change_to(b) == pytest.approx(b.value - a.value, rel=1e-12, abs=0)
+
+    for material in (Incremental(), fem.PointwiseVolumetricAdapter[fem.NeoHookean]()):
+        assert material.supports_energy_change
+        for size in (1, 256):
+            model = constructor(material, mapping, X, Fp, theta, size)
+            a = model.evaluate(u)
+            for step in (1e-17, .05):
+                v = u + step * np.cos(np.arange(len(u)))
+                b = model.evaluate(v)
+                expected = a.gradient() @ (v - u) if step < 1e-10 else b.value - a.value
+                batches.clear()
+                assert a.energy_change_to(b) == pytest.approx(expected, rel=2e-11, abs=0)
+                assert b.energy_change_to(a) == pytest.approx(-expected, rel=2e-11, abs=0)
+                if isinstance(material, Incremental):
+                    points = 1 if key[0] is fem.TetP1Basis else 8
+                    assert batches == ([points, points] if size == 1 else [2*points]) * 2
+
+
+def test_neohookean_change_large_compression_and_invalid_endpoint():
+    I = np.eye(3)
+    Fp = np.diag([.75, 1.5, 1.125])
+    theta = np.array([2., 3.])
+    F0 = 2. * I
+    F1 = np.diag([.01, .5, .75])
+    change = fem.NeoHookean.eval_W_change
+    expected = fem.NeoHookean.eval_W(F1, Fp, theta) - fem.NeoHookean.eval_W(F0, Fp, theta)
+    for a, b, sign in [(F0, F1, 1), (F1, F0, -1)]:
+        assert change(a, b, a-I, b-a, Fp, theta) == pytest.approx(sign * expected, rel=2e-14, abs=0)
+    with pytest.raises(ValueError, match="det"):
+        change(I, -I, I-I, -2*I, Fp, theta)
+
+
+def test_neohookean_change_large_shear_with_sub_ulp_volume_change():
+    I = np.eye(3)
+    theta = np.array([2.**120, 3.])
+    h = 2.**-58
+    G = np.zeros((3, 3))
+    G[0, 0], G[0, 1] = h, 2.
+    # The rounded matrix retains the shear. The increment also retains log J = log1p(h).
+    expected = 2. * theta[1] + .5 * theta[0] * np.log1p(h)**2
+    change = fem.NeoHookean.eval_W_change
+    assert change(I, I+G, 0*G, G, I, theta) == pytest.approx(expected, rel=2e-14, abs=0)
+    assert change(I+G, I, G, -G, I, theta) == pytest.approx(-expected, rel=2e-14, abs=0)

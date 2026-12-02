@@ -14,6 +14,10 @@ class PyVolumetricMaterial : public VolumetricBatchMaterial {
         return num_parameters_;
     }
     void eval(const VolumetricMaterialBatch& inputs, VolumetricMaterialBatchOutputs& outputs) const override;
+    bool supports_energy_change() const override {
+        return has_energy_change_;
+    }
+    Vec eval_energy_change(const VolumetricMaterialChangeBatch& inputs) const override;
     Vec eval_feasible_step(const VolumetricMaterialBatch& inputs,
                            const Eigen::Matrix<double, 9, Eigen::Dynamic>& dF) const override;
 
@@ -21,6 +25,7 @@ class PyVolumetricMaterial : public VolumetricBatchMaterial {
     nanobind::handle instance_;
     int num_parameters_;
     bool has_feasible_step_;
+    bool has_energy_change_;
 };
 
 // Adapts a Python subclass of litepgo.fem.PyShellMaterial to ShellBatchMaterial.
