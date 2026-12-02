@@ -18,6 +18,12 @@ class MeshEnergy : public FixedPatternEnergy {
     MeshEnergy(const Map& map, int batch_size = 256) : MeshEnergy(make_assembler(map), batch_size) {}
 
   protected:
+    virtual std::optional<double> mesh_energy_change(const Vec&, const Vec&, const Vec&) const {
+        return std::nullopt;
+    }
+    std::span<const int> element_dofs(int e) const {
+        return assembler_.dof_indices(e);
+    }
     virtual Vec eval_batch(std::span<const int> ids, const BatchMatrix& x, BatchMatrix* g, BatchMatrix* H) const = 0;
     // Override for restricted domains: return a safe [0,1] bound per element.
     virtual Vec eval_feasible_step_batch(std::span<const int> ids, const BatchMatrix&, const BatchMatrix&) const {

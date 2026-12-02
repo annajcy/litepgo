@@ -3,6 +3,7 @@ add_library(litepgo_fem STATIC
     basis/3d/tet_p1_basis.cpp
     kinematics/positive_det_feasible_step.cpp
     kinematics/triangle_mid_edge_kinematics.cpp
+    assembly/koiter_energy_change.cpp
     assembly/shell_mass_matrix.cpp
     assembly/tet_p1_mass_matrix.cpp
     assembly/hex_q1_mass_matrix.cpp

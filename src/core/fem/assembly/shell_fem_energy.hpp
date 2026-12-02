@@ -57,6 +57,7 @@ class ShellFemEnergy final : public energy::MeshEnergy {
     }
 
   private:
+    std::optional<double> mesh_energy_change(const Vec& start, const Vec& end, const Vec& increment) const override;
     Vec eval_batch(std::span<const int> ids, const energy::BatchMatrix& inputs, energy::BatchMatrix* gradients,
                    energy::BatchMatrix* hessians) const override {
         const Eigen::Index count = inputs.rows(), n = inputs.cols();

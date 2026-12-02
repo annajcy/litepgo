@@ -67,6 +67,11 @@ class MeshEnergy::Evaluation final : public EnergyEvaluation {
             element_values_ = std::move(values);
         return result;
     }
+    double compute_incremental_change(EnergyEvaluation& trial, const Vec& increment) override {
+        if (auto change = model_.mesh_energy_change(x_, static_cast<const Evaluation&>(trial).x_, increment))
+            return *change;
+        return compute_energy_change_to(trial);
+    }
     double compute_energy_change_to(EnergyEvaluation& trial) override {
         const auto& end = dynamic_cast<Evaluation&>(trial).element_values_;
         detail::CompensatedSum delta;
