@@ -1,6 +1,7 @@
 #include "../testing/element_formula_energy.hpp"
 #include "litepgo/fem/response/interpolated_response.hpp"
 #include "litepgo/solver/lbfgs.hpp"
+#include "litepgo/solver/line_search/armijo_line_search.hpp"
 #include "litepgo/solver/line_search/monotone_line_search.hpp"
 #include "litepgo/solver/newton.hpp"
 
@@ -137,6 +138,46 @@ TEST(LineSearch, BothSolversRejectEvaluationsFromAnotherPointOrModel) {
         linalg::EigenLDLT linear;
         EXPECT_THROW(lbfgs_solve(model, DofReduction(1, {}), x, lbfgs, 0., linear), std::logic_error);
     }
+}
+
+TEST(LineSearch, BacktracksOnOverflowingCoordinatesBeforeEvaluatingEnergy) {
+    const double max = std::numeric_limits<double>::max();
+    const Vec x = Vec::Constant(1, .75 * max), direction = Vec::Constant(1, .5 * max);
+    energy::QuadraticEnergy energy(SpMat(1, 1), Vec::Constant(1, -1. / max));
+    const auto current = energy.evaluate(x);
+    const MonotoneLineSearch monotone;
+    const ArmijoLineSearch armijo;
+    for (const LineSearchPolicy* policy : std::array<const LineSearchPolicy*, 2>{&monotone, &armijo}) {
+        std::vector<LineSearchTrial> trials;
+        const auto result = policy->search({energy, *current, x, direction, 1., -.5, &trials});
+        ASSERT_EQ(result.alpha, .5);
+        EXPECT_EQ(result.evaluations, 1);
+        ASSERT_EQ(trials.size(), 2);
+        EXPECT_STREQ(trials.front().decision, "nonfinite_trial");
+        EXPECT_STREQ(trials.back().decision, "accepted");
+    }
+}
+
+TEST(Newton, PublishesOnlyTheCurrentSuccessfullyReturnedEquilibrium) {
+    energy::QuadraticEnergy energy(spd_matrix(1), Vec::Zero(1));
+    linalg::EigenLDLT linear;
+    const AbsoluteConvergence convergence(0.);
+    NewtonOptions opts;
+    opts.max_iterations = 0;
+    std::shared_ptr<energy::EnergyEvaluation> state;
+    for (const DofReduction& fixed : {DofReduction(1, {}), DofReduction(1, {0})}) {
+        ASSERT_EQ(newton_solve(energy, fixed, Vec::Zero(1), opts, linear, convergence, {}, &state).status,
+                  NewtonStatus::Converged);
+        ASSERT_TRUE(state);
+        const auto reject = [](NewtonConvergenceState) { return false; };
+        EXPECT_NE(newton_solve(energy, fixed, Vec::Ones(1), opts, linear, reject, {}, &state).status,
+                  NewtonStatus::Converged);
+        EXPECT_FALSE(state);
+    }
+    const auto fail = [](const NewtonStep&) { throw std::runtime_error("iteration callback failed"); };
+    EXPECT_THROW(newton_solve(energy, DofReduction(1, {}), Vec::Zero(1), opts, linear, convergence, fail, &state),
+                 std::runtime_error);
+    EXPECT_FALSE(state);
 }
 
 TEST(Newton, SolvesAQuadraticInOneStep) {

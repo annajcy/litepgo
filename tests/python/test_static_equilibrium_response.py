@@ -6,6 +6,18 @@ from scipy import sparse
 from litepgo import dof, energy, solver
 
 
+def test_invalid_newton_options_fail_at_equilibrium_construction():
+    import pytest
+
+    for name, value in (("max_iterations", -1), ("max_coordinate_step", 0.),
+                        ("precision_coordinate_scale", np.inf)):
+        with pytest.raises(ValueError, match=name):
+            solver.StaticEquilibriumResponse(
+                1, dof.DofReduction(1, []), np.zeros(1), solver.NewtonOptions(**{name: value}),
+                lambda p: None, lambda u: None, convergence=AbsoluteConvergence(0.),
+            )
+
+
 def test_direct_sensitivity_callbacks_and_fixed_values():
     calls = []
 
@@ -38,6 +50,29 @@ def test_direct_sensitivity_callbacks_and_fixed_values():
         ) / 2e-4
         np.testing.assert_allclose(J.toarray()[:, c], numerical, atol=1e-10)
     assert len(calls) == 1
+
+
+def test_fixed_and_parameter_dependent_loads_use_the_total_force_derivative():
+    # Total gradient (7 + p) * u - (4 + 3*p) includes a foundation and an applied load.
+    def make_energy(p):
+        return energy.QuadraticEnergy(sparse.diags([7. + p[0]], format="csc"), -(4. + 3. * p))
+
+    def make_response(u):
+        # At fixed u, the foundation force 5*u and load offset -4 have zero parameter derivative.
+        return energy.AffineResponse((u - 3.).reshape(1, 1), 2. * u)
+
+    eq = solver.StaticEquilibriumResponse(
+        1, dof.DofReduction(1, []), np.zeros(1), solver.NewtonOptions(),
+        make_energy, make_response, convergence=AbsoluteConvergence(1e-12),
+    )
+    p = np.array([0.5])
+    state = eq.evaluate(p)
+    displacement = (4. + 3. * p) / (7. + p)
+    expected = (3. - displacement) / (7. + p)
+    np.testing.assert_allclose(state.value, displacement)
+    np.testing.assert_allclose(state.jacobian().toarray()[:, 0], expected)
+    np.testing.assert_allclose(state.jvp(np.ones(1)), expected)
+    np.testing.assert_allclose(state.vjp(np.ones(1)), expected)
 
 
 def test_bound_callbacks_are_kept_alive_without_an_owner_cycle():

@@ -51,6 +51,8 @@ class CombinedConvergence {
 };
 
 struct NewtonOptions {
+    void validate() const;
+
     int max_iterations = 50;
     bool project_hessian = true;
     // Bounds max_i |x_next[i] - x[i]| per accepted iteration in solver coordinates.
@@ -120,6 +122,7 @@ struct NewtonResult {
 //
 // Outcomes are statuses. Any infeasible state throws std::domain_error; a broken energy
 // (a non-finite gradient) throws std::logic_error.
+// converged_evaluation, when supplied, receives the final state on convergence and is empty on failure.
 NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed, const ConstVecRef& x0,
                           const NewtonOptions& options, linalg::SparseSolver& solver,
                           const ConvergenceCheck& convergence,

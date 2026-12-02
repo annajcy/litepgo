@@ -29,6 +29,11 @@ LineSearchResult backtrack(const LineSearchContext& ctx, const LineSearchPolicy&
                 ctx.trials->push_back({alpha, 0., limit, "unchanged_coordinates"});
             break;
         }
+        if (!trial.allFinite()) {
+            if (ctx.trials)
+                ctx.trials->push_back({alpha, std::numeric_limits<double>::quiet_NaN(), limit, "nonfinite_trial"});
+            continue;
+        }
         ++result.evaluations;
         try {
             auto evaluation = ctx.energy.evaluate(trial);

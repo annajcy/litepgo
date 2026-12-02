@@ -17,9 +17,9 @@ StaticEquilibriumResponse::StaticEquilibriumResponse(int num_parameters, dof::Do
     : setup_(std::make_shared<Setup>(num_parameters, std::move(fixed), std::move(initial), std::move(options))),
       callbacks_{std::move(make_energy), std::move(make_response), std::move(convergence)} {
     if (num_parameters <= 0 || setup_->initial.size() != num_outputs() || !setup_->initial.allFinite() ||
-        !callbacks_.make_energy || !callbacks_.make_response || !callbacks_.converged ||
-        setup_->options.max_iterations < 0)
-        throw std::invalid_argument("StaticEquilibriumResponse: invalid initial state, options or callbacks");
+        !callbacks_.make_energy || !callbacks_.make_response || !callbacks_.converged)
+        throw std::invalid_argument("StaticEquilibriumResponse: invalid dimensions, initial state or callbacks");
+    setup_->options.validate();
 }
 
 namespace {

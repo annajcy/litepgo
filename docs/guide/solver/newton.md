@@ -68,7 +68,8 @@ With an iteration callback, both policies record each attempted step in order.
 Trials may report `accepted`, `insufficient_decrease`, or `nonfinite_trial`.
 A trial whose coordinates round back to the current point reports
 `unchanged_coordinates` and stops the search without an energy evaluation.
-A nonfinite trial energy consumes one evaluation and backtracks.
+Overflowing trial coordinates and nonfinite trial energies both report
+`nonfinite_trial` and backtrack. Only calls to the energy count as evaluations.
 A nonfinite starting energy raises `energy.NonfiniteEnergy`.
 
 | Option | Default | Meaning |

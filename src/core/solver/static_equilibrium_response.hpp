@@ -7,8 +7,8 @@
 namespace litepgo::solver {
 // p -> equilibrium displacement, starting from the same initial state for each evaluation.
 // Fixed indices AND values are independent of p. Callbacks must be deterministic.
-// make_energy(p) supplies the total potential; make_response(u) maps p to its state gradient.
-// Callers guarantee consistency, including parameter-dependent loads.
+// make_energy(p) supplies the total potential. At fixed u, make_response(u) supplies the
+// parameter derivative of its state gradient, including all parameter-dependent loads.
 // JVP/VJP use one directional/adjoint solve without forming the state Jacobian.
 // Each evaluation retains its equilibrium and prepares exact stiffness on first derivative use.
 // Derivatives require an isolated equilibrium and use the exact, unshifted Hessian.
