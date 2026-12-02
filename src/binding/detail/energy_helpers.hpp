@@ -1,8 +1,8 @@
 #pragma once
-#include "litepgo/energy/scalar/nonfinite_energy.hpp"
-#include <cmath>
 #include "detail/sparse_matrix.hpp"
 #include "litepgo/energy/scalar/energy.hpp"
+#include "litepgo/energy/scalar/nonfinite_energy.hpp"
+#include <cmath>
 #include <nanobind/eigen/dense.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/optional.h>
@@ -93,15 +93,15 @@ template <class Base> class PyResponse : public Base {
                         const std::optional<linalg::binding::SparseArgument>& hessian_pattern = std::nullopt)
         : Base(pattern.matrix, hessian_pattern ? std::optional<SpMat>(hessian_pattern->matrix) : std::nullopt) {}
     PyResponse(int num_inputs, int num_outputs) : Base(num_inputs, num_outputs) {}
-    Vec default_jvp(const ConstVecRef& x, const ConstVecRef& dx) {
+    Vec default_jvp(const ConstVecRef& x, const ConstVecRef& dx) const {
         return Base::jvp_at(x, dx);
     }
-    Vec default_vjp(const ConstVecRef& x, const ConstVecRef& gy) {
+    Vec default_vjp(const ConstVecRef& x, const ConstVecRef& gy) const {
         return Base::vjp_at(x, gy);
     }
 
   private:
-    void eval_hessian_impl(const ConstVecRef& x, const ConstVecRef& weights, SpMat& H) override {
+    void eval_hessian_impl(const ConstVecRef& x, const ConstVecRef& weights, SpMat& H) const override {
         nb::gil_scoped_acquire gil;
         nb::handle self = this->nb_trampoline.base();
         if (!nb::hasattr(self, "eval_hessian_impl"))
@@ -112,7 +112,7 @@ template <class Base> class PyResponse : public Base {
         const SpMat source = nb::cast<linalg::binding::SparseArgument>(result).matrix;
         copy_derivative_values(source, H, "Response: invalid Hessian", "Response: Hessian outside pattern");
     }
-    Vec jvp_at(const ConstVecRef& x, const ConstVecRef& dx) override {
+    Vec jvp_at(const ConstVecRef& x, const ConstVecRef& dx) const override {
         nb::gil_scoped_acquire gil;
         // The bound base method selects the fallback; Python overrides may reenter normally.
         nb::object result = this->nb_trampoline.base().attr("jvp_at")(nb::cast(Vec(x)), nb::cast(Vec(dx)));
@@ -120,7 +120,7 @@ template <class Base> class PyResponse : public Base {
             throw std::domain_error("Response is infeasible");
         return nb::cast<Vec>(result);
     }
-    Vec vjp_at(const ConstVecRef& x, const ConstVecRef& gy) override {
+    Vec vjp_at(const ConstVecRef& x, const ConstVecRef& gy) const override {
         nb::gil_scoped_acquire gil;
         // The bound base method selects the fallback; Python overrides may reenter normally.
         nb::object result = this->nb_trampoline.base().attr("vjp_at")(nb::cast(Vec(x)), nb::cast(Vec(gy)));
@@ -128,7 +128,7 @@ template <class Base> class PyResponse : public Base {
             throw std::domain_error("Response is infeasible");
         return nb::cast<Vec>(result);
     }
-    Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
         using linalg::binding::SparseArgument;
         nb::gil_scoped_acquire gil;
         nb::handle self = this->nb_trampoline.base();

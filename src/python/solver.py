@@ -13,8 +13,9 @@ while the structure is unchanged. Trials evaluate only the residual vector.
 
 StaticEquilibriumResponse(num_parameters, fixed, initial, options, make_energy, make_response, *, convergence)
 returns equilibrium displacement and its direct parameter Jacobian. make_energy(p)
-returns the total Energy; make_response(u) returns a parameter-to-gradient Response
-at fixed u. Callers guarantee that both describe the same total potential.
+returns the total Energy. The parameter Jacobian of make_response(u) must equal
+the parameter derivative of the total energy gradient at fixed u. A fixed load
+can be omitted from that response. Use the total energy gradient for reactions.
 The response keeps all callbacks alive and exposes them to Python's cyclic
 garbage collector.
 Fixed DOFs and values must be parameter-independent.

@@ -17,7 +17,7 @@ namespace detail {
 template <int Nodes> class NodalDofTransform {
   public:
     static constexpr int dofs_per_vertex = 3;
-    explicit NodalDofTransform(energy::Response& geometry) {
+    explicit NodalDofTransform(const energy::Response& geometry) {
         if (geometry.num_inputs() != 3 || geometry.num_outputs() != 3)
             throw std::invalid_argument("BasisDofTransform: geometry must map R3 to R3");
     }
@@ -62,7 +62,7 @@ template <> class BasisDofTransform<HexHermiteBasis> {
     static constexpr int dofs_per_vertex = 24;
     // X must represent a positive axis-aligned affine box throughout the reference domain.
     // shortcut: only corners are checked; curved geometry needs a different mapping.
-    explicit BasisDofTransform(energy::Response& X) {
+    explicit BasisDofTransform(const energy::Response& X) {
         Eigen::Matrix<double, 3, 8> nodes;
         if ((X.num_inputs() != 3 || X.num_outputs() != 3))
             throw std::invalid_argument("Hermite DOFs require three reference components");

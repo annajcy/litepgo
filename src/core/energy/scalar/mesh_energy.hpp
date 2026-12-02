@@ -1,12 +1,12 @@
 #pragma once
 #include "litepgo/dof/energy_assembler.hpp"
+#include "litepgo/energy/batch_matrix.hpp"
 #include "litepgo/energy/scalar/fixed_pattern_energy.hpp"
 #include <atomic>
 #include <stdexcept>
 #include <utility>
 
 namespace litepgo::energy {
-using BatchMatrix = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
 // Concurrent batch hooks on size-grouped batches; input rows follow map DOF-index
 // order. Values have B entries, gradients B x n, Hessians (B*n) x n. Implementations
 // must overwrite requested outputs and safely share state. No ordering assumed.

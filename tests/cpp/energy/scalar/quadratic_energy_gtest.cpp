@@ -40,6 +40,20 @@ TEST(QuadraticEnergy, DefaultsToNoLinearTerm) {
     EXPECT_EQ(energy.evaluate(x)->gradient(), Vec(symmetric_matrix() * x));
 }
 
+TEST(QuadraticEnergy, DerivativesUseTheSymmetricPartOfAnAcceptedMatrix) {
+    // The existing matrix-scale tolerance accepts this small block next to a stiff DOF.
+    Eigen::Matrix3d A;
+    A << 1e14, 0., 0., 0., 4., 1., 0., 2., 4.;
+    const QuadraticEnergy energy(A.sparseView());
+    const Vec x = Eigen::Vector3d(0., 1., 2.);
+    const auto state = energy.evaluate(x);
+    const Eigen::Matrix3d symmetric = 0.5 * (A + A.transpose());
+    EXPECT_DOUBLE_EQ(state->value(), 0.5 * x.dot(symmetric * x));
+    EXPECT_EQ(state->gradient(), symmetric * x);
+    EXPECT_EQ(Eigen::MatrixXd(state->hessian()), symmetric);
+    EXPECT_EQ(Eigen::MatrixXd(state->projected_hessian()), symmetric);
+}
+
 TEST(QuadraticEnergy, RejectsInvalidInput) {
     for (double bad : {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
         SpMat A = symmetric_matrix();

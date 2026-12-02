@@ -13,7 +13,7 @@
 namespace litepgo::fem {
 // Fixed reference geometry and points; input is row-major displacement coefficients, not physical DOFs.
 template <Basis3D B>
-energy::AffineResponse deformation_gradient_sampling_response(energy::Response& geometry,
+energy::AffineResponse deformation_gradient_sampling_response(const energy::Response& geometry,
                                                               const Eigen::Ref<const Eigen::MatrixXd>& points) {
     if (geometry.num_inputs() != 3 || geometry.num_outputs() != 3 || points.cols() != 3 || !points.allFinite() ||
         points.rows() > std::numeric_limits<int>::max() / 9 ||

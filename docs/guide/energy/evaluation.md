@@ -153,8 +153,11 @@ $$
 E(x)=\tfrac12x^TAx+b^Tx,\qquad g=Ax+b,\qquad H=A,
 $$
 
-with finite symmetric $A\in\mathbb R^{n\times n}$ and finite optional $b\in\mathbb R^n$ (default zero). Its projected Hessian clamps negative eigenvalues and is cached across inputs;
-diagonal matrices use an entrywise fast path.
+with finite symmetric $A\in\mathbb R^{n\times n}$ and finite optional $b\in\mathbb R^n$ (default zero).
+Both triangles must store the same positions. Entries may differ by up to
+$10^{-12}\max_{ij}|A_{ij}|$. Construction averages each accepted pair so the value,
+gradient, and Hessian use the same symmetric matrix. The projected Hessian clamps
+negative eigenvalues and is cached across inputs. Diagonal matrices use an entrywise fast path.
 
 `VertexPullingEnergy(n, position_dofs, targets, stiffness)` supplies soft springs:
 

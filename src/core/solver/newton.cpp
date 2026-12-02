@@ -40,25 +40,18 @@ bool CombinedConvergence::operator()(const NewtonConvergenceState& s) const {
            *s.newton_correction_norm / coordinate_scale <= correction_tolerance;
 }
 
+void NewtonOptions::validate() const {
+    if (max_iterations < 0)
+        throw std::invalid_argument("NewtonOptions: max_iterations must be >= 0");
+    if (!(precision_coordinate_scale > 0.0) || !std::isfinite(precision_coordinate_scale))
+        throw std::invalid_argument("NewtonOptions: precision_coordinate_scale must be finite and positive");
+    if (!(max_coordinate_step > 0.0))
+        throw std::invalid_argument("NewtonOptions: max_coordinate_step must be positive or infinity");
+}
+
 namespace {
 
 constexpr int max_diagonal_shifts = 10;
-
-void check_arguments(const energy::Energy& energy, const dof::DofReduction& fixed, const ConstVecRef& x0,
-                     const NewtonOptions& options) {
-    if (fixed.num_dofs() != energy.num_dofs() || x0.size() != energy.num_dofs()) {
-        throw std::invalid_argument("newton_solve: energy, fixed DOFs, and x0 must have the same DOF count");
-    }
-    if (options.max_iterations < 0) {
-        throw std::invalid_argument("newton_solve: max_iterations must be >= 0");
-    }
-    if (!(options.precision_coordinate_scale > 0.0) || !std::isfinite(options.precision_coordinate_scale)) {
-        throw std::invalid_argument("newton_solve: precision_coordinate_scale must be finite and positive");
-    }
-    if (!(options.max_coordinate_step > 0.0)) {
-        throw std::invalid_argument("newton_solve: max_coordinate_step must be positive or infinity");
-    }
-}
 
 // The linear system of a solve: the free block of the Hessian with its whole
 // diagonal, and the sparse solver analyzed for its pattern.
@@ -122,9 +115,13 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
                           const ConvergenceCheck& convergence,
                           const std::function<void(const NewtonStep&)>& on_iteration,
                           std::shared_ptr<energy::EnergyEvaluation>* converged_evaluation) {
+    if (converged_evaluation)
+        converged_evaluation->reset();
     if (!convergence)
         throw std::invalid_argument("newton_solve: convergence must be provided");
-    check_arguments(energy, fixed, x0, options);
+    if (fixed.num_dofs() != energy.num_dofs() || x0.size() != energy.num_dofs())
+        throw std::invalid_argument("newton_solve: energy, fixed DOFs, and x0 must have the same DOF count");
+    options.validate();
     NewtonResult result;
     result.x = x0;
     auto evaluation = energy.evaluate(result.x);
@@ -152,7 +149,9 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
         result.scaled_direction_norm = step.scaled_direction_norm;
         result.linear_backward_error = step.linear_backward_error;
         result.precision_stagnation_steps = step.precision_stagnation_steps;
-        return result;
+        if (converged_evaluation && status == NewtonStatus::Converged)
+            *converged_evaluation = evaluation;
+        return std::move(result);
     };
 
     Vec& x = result.x;
@@ -176,11 +175,8 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
         step.gradient_norm = gradient_free.cwiseAbs().maxCoeff();
 
         NewtonConvergenceState state{iteration, step.energy, step.gradient_norm, options.project_hessian};
-        if (convergence(state)) {
-            if (converged_evaluation)
-                *converged_evaluation = evaluation;
+        if (convergence(state))
             return finish(NewtonStatus::Converged, step);
-        }
         if (iteration == options.max_iterations) {
             return finish(NewtonStatus::MaxIterations, step);
         }
@@ -205,11 +201,8 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
         state.diagonal_shifts = *shifts;
         state.linear_backward_error = system.backward_error(gradient_free, direction_free);
         step.linear_backward_error = *state.linear_backward_error;
-        if (convergence(state)) {
-            if (converged_evaluation)
-                *converged_evaluation = evaluation;
+        if (convergence(state))
             return finish(NewtonStatus::Converged, step);
-        }
         const double eps = std::numeric_limits<double>::epsilon();
         const bool unmodified_direction = !options.project_hessian && *shifts == 0;
         const bool reliable_direction = unmodified_direction && step.linear_backward_error <= 1e-12;
@@ -224,16 +217,17 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
         const double scale = std::min(1.0, options.max_coordinate_step / direction.cwiseAbs().maxCoeff());
         step.feasible_step = scale * evaluation->max_feasible_step(scale * direction);
         step.initial_slope = initial_slope;
-        LineSearchResult search;
-        if (step.feasible_step > 0.0) {
-            search = line_search->search({energy, *evaluation, x, direction, step.feasible_step, initial_slope,
-                                          on_iteration ? &step.line_search_trials : nullptr});
-        }
+        const LineSearchContext context{energy,
+                                        *evaluation,
+                                        x,
+                                        direction,
+                                        step.feasible_step,
+                                        initial_slope,
+                                        on_iteration ? &step.line_search_trials : nullptr};
+        auto search = step.feasible_step > 0. ? line_search->search(context) : LineSearchResult{};
         step.line_search_evaluations = search.evaluations;
-        const double alpha = search.alpha;
-        if (!search.evaluation) {
-            if (alpha != 0.0)
-                throw std::logic_error("line search returned a step without an evaluation");
+        auto trial = search.accepted_position(context);
+        if (!trial) {
             // A full feasible correction cannot move any coordinate; shrinking must not trigger this case.
             if (reliable_tiny_direction && step.feasible_step == 1.0 && Vec(x + direction) == x) {
                 step.precision_stagnation_steps = tiny_steps + 1;
@@ -241,13 +235,8 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
             }
             return finish(NewtonStatus::StepTooSmall, step);
         }
-        if (!(0.0 < alpha && alpha <= step.feasible_step && std::isfinite(alpha)))
-            throw std::logic_error("line search returned a step outside the feasible bound");
-        const Vec trial = x + alpha * direction;
-        if (trial == x)
-            throw std::logic_error("line search returned a step that does not move the iterate");
         const double energy_noise = detail::energy_resolution(step.energy);
-        if (reliable_tiny_direction && alpha == 1.0 && std::abs(step.energy - previous_energy) <= energy_noise) {
+        if (reliable_tiny_direction && search.alpha == 1.0 && std::abs(step.energy - previous_energy) <= energy_noise) {
             // Any new best residual restarts the window; steadily improving tiny steps must continue.
             if (step.gradient_norm < best_tiny_residual) {
                 tiny_steps = 0;
@@ -261,9 +250,9 @@ NewtonResult newton_solve(energy::Energy& energy, const dof::DofReduction& fixed
             best_tiny_residual = std::numeric_limits<double>::infinity();
         }
         previous_energy = step.energy;
-        step.step = alpha;
+        step.step = search.alpha;
         report(step);
-        x = trial;
+        x.swap(*trial);
         evaluation = std::move(search.evaluation);
     }
 }

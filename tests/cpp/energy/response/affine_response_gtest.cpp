@@ -1,6 +1,7 @@
 #include "litepgo/energy/response/affine_response.hpp"
 #include "litepgo/energy/response/composed_response.hpp"
 #include "litepgo/energy/response/constant_response.hpp"
+#include "litepgo/energy/response/detail/evaluation_access.hpp"
 #include "litepgo/energy/response/exp_response.hpp"
 #include "litepgo/energy/response/identity_response.hpp"
 #include "litepgo/linalg/sparse_pattern.hpp"
@@ -22,6 +23,14 @@ TEST(AffineResponse, EvaluationBorrowsModel) {
     auto evaluation = response->evaluate(Vec::Ones(3));
     EXPECT_EQ(response.use_count(), owners);
     EXPECT_TRUE(evaluation->value().isApprox(Vec::Ones(3)));
+}
+
+TEST(AffineResponse, JacobianPreservesBorrowedValueStorage) {
+    AffineResponse model(matrix().sparseView());
+    const auto state = model.evaluate(Vec::Ones(3));
+    const auto* data = detail::ResponseEvaluationAccess::value(*state).data();
+    state->jacobian();
+    EXPECT_EQ(detail::ResponseEvaluationAccess::value(*state).data(), data);
 }
 
 TEST(AffineResponse, RectangularValuesDerivativesAndZeroHessian) {

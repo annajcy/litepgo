@@ -58,12 +58,18 @@ C++ policies implement `LineSearchPolicy::search(const LineSearchContext&)`.
 The context borrows the energy, current evaluation, position and direction for
 one search. Evaluate trials at `x + alpha*d` within `0 < alpha <= max_alpha`.
 Return the accepted step and its evaluation so Newton can reuse it, or return
-an empty evaluation and zero step to report failure. In Python, pass one of
+an empty evaluation and zero step to report failure. Newton and L-BFGS verify
+that the accepted evaluation belongs to the objective and stores the reported
+trial position before using its derivatives. In Python, pass one of
 the two built-in policies to `NewtonOptions`. Both accept `max_trials` (default
 30, including the initial trial) and `shrink_factor` (default 0.5, applied after
 each rejection). Armijo additionally accepts `c1`.
-A trial that returns a nonfinite scalar energy
-consumes one trial and backtracks. Its diagnostic decision is `nonfinite_trial`.
+With an iteration callback, both policies record each attempted step in order.
+Trials may report `accepted`, `insufficient_decrease`, or `nonfinite_trial`.
+A trial whose coordinates round back to the current point reports
+`unchanged_coordinates` and stops the search without an energy evaluation.
+Overflowing trial coordinates and nonfinite trial energies both report
+`nonfinite_trial` and backtrack. Only calls to the energy count as evaluations.
 A nonfinite starting energy raises `energy.NonfiniteEnergy`.
 
 | Option | Default | Meaning |

@@ -1,19 +1,32 @@
 #include "litepgo/solver/gauss_newton.hpp"
+#include "litepgo/energy/response/detail/evaluation_access.hpp"
 #include "litepgo/linalg/sparse_pattern.hpp"
 #include "litepgo/linalg/sparse_solver/auto_sparse_solver.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 namespace litepgo::solver {
-GaussNewtonResult gauss_newton_solve(energy::Response& residual, const ConstVecRef& initial,
+namespace {
+
+double least_squares_objective(const Vec& residual) {
+    const double squared_norm = residual.squaredNorm();
+    if (!std::isfinite(squared_norm))
+        throw std::logic_error("Gauss-Newton: residual norm overflow");
+    return 0.5 * squared_norm;
+}
+
+} // namespace
+
+GaussNewtonResult gauss_newton_solve(const energy::Response& residual, const ConstVecRef& initial,
                                      const GaussNewtonOptions& options) {
     linalg::AutoSparseSolver linear_solver;
     return gauss_newton_solve(residual, initial, options, linear_solver);
 }
 
-GaussNewtonResult gauss_newton_solve(energy::Response& residual, const ConstVecRef& initial,
+GaussNewtonResult gauss_newton_solve(const energy::Response& residual, const ConstVecRef& initial,
                                      const GaussNewtonOptions& options, linalg::SparseSolver& linear_solver) {
     if (initial.size() != residual.num_inputs() || residual.num_outputs() == 0 || initial.size() == 0 ||
         !initial.allFinite() || !std::isfinite(options.gradient_tolerance) || options.gradient_tolerance <= 0 ||
@@ -22,28 +35,17 @@ GaussNewtonResult gauss_newton_solve(energy::Response& residual, const ConstVecR
         throw std::invalid_argument("Gauss-Newton: invalid input or options");
     GaussNewtonResult result;
     result.x = initial;
-    SpMat J, analyzed_pattern;
-    auto evaluate = [&](const Vec& x, bool derivatives) {
-        ++result.evaluations;
-        Vec r;
-        if (derivatives) {
-            auto evaluation = residual.evaluate(x);
-            J = evaluation->jacobian();
-            r = evaluation->value();
-        } else {
-            r = residual.evaluate(x)->value();
-        }
-        if (!std::isfinite(r.squaredNorm()))
-            throw std::logic_error("Gauss-Newton: residual norm overflow");
-        return r;
-    };
+    SpMat analyzed_pattern;
+    auto current = residual.evaluate(result.x);
     double damping = options.initial_damping;
     for (;;) {
-        const Vec r = evaluate(result.x, true);
+        ++result.evaluations;
+        const SpMat J = current->jacobian();
+        const Vec& r = energy::detail::ResponseEvaluationAccess::value(*current);
+        result.objective = least_squares_objective(r);
         const Vec gradient = J.transpose() * r;
         if (!gradient.allFinite())
             throw std::runtime_error("Gauss-Newton: gradient overflow");
-        result.objective = 0.5 * r.squaredNorm();
         result.gradient_norm = gradient.lpNorm<Eigen::Infinity>();
         if (result.gradient_norm <= options.gradient_tolerance) {
             result.status = GaussNewtonStatus::Converged;
@@ -78,19 +80,20 @@ GaussNewtonResult gauss_newton_solve(energy::Response& residual, const ConstVecR
             const Vec step = linear_solver.solve(rhs);
             const Vec next_x = result.x + step;
             if (step.allFinite() && next_x.allFinite() && (next_x.array() != result.x.array()).any()) {
-                Vec next;
-                bool feasible = true;
+                ++result.evaluations;
                 try {
-                    next = evaluate(next_x, false);
+                    auto trial_state = residual.evaluate(next_x);
+                    if (least_squares_objective(energy::detail::ResponseEvaluationAccess::value(*trial_state)) <
+                        result.objective) {
+                        current = std::move(trial_state);
+                        result.x = next_x;
+                        ++result.iterations;
+                        damping = std::max(std::numeric_limits<double>::min(), damping / 3);
+                        accepted = true;
+                        break;
+                    }
                 } catch (const std::domain_error&) {
-                    feasible = false;
-                }
-                if (feasible && 0.5 * next.squaredNorm() < result.objective) {
-                    result.x = next_x;
-                    ++result.iterations;
-                    damping = std::max(std::numeric_limits<double>::min(), damping / 3);
-                    accepted = true;
-                    break;
+                    // The next damping attempt starts from the last accepted state.
                 }
             }
             damping *= 10;

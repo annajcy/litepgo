@@ -6,6 +6,18 @@ from scipy import sparse
 from litepgo import dof, energy, solver
 
 
+def test_invalid_newton_options_fail_at_equilibrium_construction():
+    import pytest
+
+    for name, value in (("max_iterations", -1), ("max_coordinate_step", 0.),
+                        ("precision_coordinate_scale", np.inf)):
+        with pytest.raises(ValueError, match=name):
+            solver.StaticEquilibriumResponse(
+                1, dof.DofReduction(1, []), np.zeros(1), solver.NewtonOptions(**{name: value}),
+                lambda p: None, lambda u: None, convergence=AbsoluteConvergence(0.),
+            )
+
+
 def test_direct_sensitivity_callbacks_and_fixed_values():
     calls = []
 
@@ -38,6 +50,29 @@ def test_direct_sensitivity_callbacks_and_fixed_values():
         ) / 2e-4
         np.testing.assert_allclose(J.toarray()[:, c], numerical, atol=1e-10)
     assert len(calls) == 1
+
+
+def test_fixed_and_parameter_dependent_loads_use_the_total_force_derivative():
+    # Total gradient (7 + p) * u - (4 + 3*p) includes a foundation and an applied load.
+    def make_energy(p):
+        return energy.QuadraticEnergy(sparse.diags([7. + p[0]], format="csc"), -(4. + 3. * p))
+
+    def make_response(u):
+        # At fixed u, the foundation force 5*u and load offset -4 have zero parameter derivative.
+        return energy.AffineResponse((u - 3.).reshape(1, 1), 2. * u)
+
+    eq = solver.StaticEquilibriumResponse(
+        1, dof.DofReduction(1, []), np.zeros(1), solver.NewtonOptions(),
+        make_energy, make_response, convergence=AbsoluteConvergence(1e-12),
+    )
+    p = np.array([0.5])
+    state = eq.evaluate(p)
+    displacement = (4. + 3. * p) / (7. + p)
+    expected = (3. - displacement) / (7. + p)
+    np.testing.assert_allclose(state.value, displacement)
+    np.testing.assert_allclose(state.jacobian().toarray()[:, 0], expected)
+    np.testing.assert_allclose(state.jvp(np.ones(1)), expected)
+    np.testing.assert_allclose(state.vjp(np.ones(1)), expected)
 
 
 def test_bound_callbacks_are_kept_alive_without_an_owner_cycle():
@@ -357,3 +392,52 @@ def test_factory_response_dynamic_pattern_is_refreshed():
         np.testing.assert_allclose(eq.evaluate(p).jacobian().toarray(), J)
         np.testing.assert_allclose(eq.evaluate(p).jvp(p), J @ p)
         np.testing.assert_allclose(eq.evaluate(p).vjp(p), J.T @ p)
+
+
+def linear_equilibrium(K):
+    identity = sparse.eye(2, format="csc")
+    return solver.StaticEquilibriumResponse(
+        2, dof.DofReduction(2, []), np.zeros(2), solver.NewtonOptions(),
+        lambda p: energy.QuadraticEnergy(K, -p),
+        lambda u: energy.AffineResponse(-identity, K @ u),
+        convergence=AbsoluteConvergence(1e-12),
+    )
+
+
+def test_large_direction_with_accurate_sensitivity():
+    eq = linear_equilibrium(sparse.csc_matrix([[2., 1.], [1., 1.]]))
+    state = eq.evaluate(np.zeros(2))
+    direction = np.array([1., -1.]) * 5e307
+    for product in (state.jvp, state.vjp):
+        np.testing.assert_allclose(product(direction) / 5e307, [2., -3.], rtol=1e-12)
+
+
+def test_sensitivity_residual_check_handles_large_directions():
+    K = sparse.csc_matrix([[1., 1.], [1., 1. + 2e-12]])
+    eq = linear_equilibrium(K)
+    state = eq.evaluate(np.zeros(2))
+    direction = np.array([.1234, -.4321])
+    for scale in (1., 1e195):
+        try:
+            actual = state.jvp(scale * direction) / scale
+        except ValueError as error:
+            # A backend may reject this ill-conditioned solve.
+            assert "inaccurate sensitivity solve" in str(error)
+        else:
+            residual = K @ actual - direction
+            assert np.linalg.norm(residual) <= 1e-8 * (1. / scale + np.linalg.norm(direction))
+
+
+def test_oversized_explicit_jacobian_fails_before_solving():
+    import pytest
+
+    # Storing every free row in every parameter column exceeds the CSC index range.
+    n = 46341
+
+    def unexpected_factory(_):
+        raise AssertionError("should reject the requested matrix size first")
+
+    eq = solver.StaticEquilibriumResponse(n, dof.DofReduction(n, []), np.zeros(n), solver.NewtonOptions(),
+                                          unexpected_factory, unexpected_factory, convergence=AbsoluteConvergence(1e-12))
+    with pytest.raises(OverflowError, match="explicit Jacobian"):
+        eq.evaluate(np.zeros(n)).jacobian()

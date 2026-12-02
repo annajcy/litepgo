@@ -11,7 +11,7 @@ class FormulaForce final : public energy::FixedPatternResponse {
           factory_(std::move(factory)), partial_(std::move(partial)) {}
 
   private:
-    Vec eval_impl(const ConstVecRef& p, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& p, SpMat* J) const override {
         const Vec value = factory_(p)->evaluate(u_)->gradient();
         if (J) {
             const SpMat source = partial_(p, u_);

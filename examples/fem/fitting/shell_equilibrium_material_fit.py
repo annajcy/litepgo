@@ -99,13 +99,12 @@ def measure(problem, make_energy, make_response, p, load=1.0, need_jacobian=Fals
     displacement = evaluation.value
 
     # 2. Compute force and its total derivative along the equilibrium branch.
-    elastic = make_energy(p)
-    force = elastic.evaluate(displacement).gradient()
+    pose = make_energy(p).evaluate(displacement)
     reaction_jacobian = None
     if need_jacobian:
         force_parameter_jacobian = make_response(displacement).evaluate(p).jacobian()
-        stiffness = elastic.evaluate(displacement).hessian()
-        reaction_jacobian = force_parameter_jacobian + stiffness @ state_jacobian
+        reaction_jacobian = force_parameter_jacobian + pose.hessian() @ state_jacobian
+    force = pose.gradient()
 
     # Observe constrained reactions; retain state derivatives for analysis/tests.
     fixed_ids = problem.fixed.fixed_dofs

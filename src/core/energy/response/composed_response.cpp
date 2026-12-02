@@ -1,4 +1,5 @@
 #include "litepgo/energy/response/composed_response.hpp"
+#include "litepgo/energy/response/detail/evaluation_access.hpp"
 #include <stdexcept>
 namespace litepgo::energy {
 ComposedResponse::ComposedResponse(std::shared_ptr<Response> outer, std::shared_ptr<Response> inner)
@@ -26,7 +27,7 @@ class ComposedEvaluation final : public ResponseEvaluation {
   private:
     ResponseEvaluation& outer_state() {
         if (!outer_state_)
-            outer_state_ = outer_->evaluate(inner_->value());
+            outer_state_ = outer_->evaluate(detail::ResponseEvaluationAccess::value(*inner_));
         return *outer_state_;
     }
     Vec value_impl() override {
@@ -52,7 +53,7 @@ class ComposedEvaluation final : public ResponseEvaluation {
     std::shared_ptr<ResponseEvaluation> inner_, outer_state_;
 };
 } // namespace
-std::shared_ptr<ResponseEvaluation> ComposedResponse::make_evaluation(const ConstVecRef& x) {
+std::shared_ptr<ResponseEvaluation> ComposedResponse::make_evaluation(const ConstVecRef& x) const {
     return std::make_shared<ComposedEvaluation>(outer_, inner_->evaluate(x));
 }
 } // namespace litepgo::energy

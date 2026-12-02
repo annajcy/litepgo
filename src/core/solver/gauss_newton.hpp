@@ -30,10 +30,10 @@ struct GaussNewtonResult {
 // Trials request only residuals. Convergence means ||J^T r||_inf <= tolerance,
 // not a zero residual or a guarantee of a local minimum. Responses must be deterministic. The value is interpreted as a
 // residual targeting zero.
-GaussNewtonResult gauss_newton_solve(energy::Response& residual, const ConstVecRef& initial,
+GaussNewtonResult gauss_newton_solve(const energy::Response& residual, const ConstVecRef& initial,
                                      const GaussNewtonOptions& options);
 
-GaussNewtonResult gauss_newton_solve(energy::Response& residual, const ConstVecRef& initial,
+GaussNewtonResult gauss_newton_solve(const energy::Response& residual, const ConstVecRef& initial,
                                      const GaussNewtonOptions& options, linalg::SparseSolver& linear_solver);
 
 } // namespace litepgo::solver

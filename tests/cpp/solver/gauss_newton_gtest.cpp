@@ -17,7 +17,7 @@ class TestResponse final : public energy::FixedPatternResponse {
     TestResponse(const SpMat& pattern, Evaluator f) : FixedPatternResponse(pattern), evaluator(std::move(f)) {}
 
   private:
-    Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
         return evaluator(x, J);
     }
     Evaluator evaluator;
@@ -171,7 +171,7 @@ TEST(Response, DynamicPatternRefreshesAtAcceptedStates) {
             p.insert(0, 0) = 0;
             return p;
         }
-        Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+        Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
             if (J)
                 J->coeffRef(0, 0) = 1;
             return Vec::Constant(1, x[0] - 2);
@@ -229,7 +229,7 @@ TEST(GaussNewton, PatternChangesDuringSolve) {
             ++changes;
             return p;
         }
-        Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+        Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
             const double positive = std::max(0., x[0]);
             if (J) {
                 J->coeffRef(0, 0) = 1;
@@ -314,7 +314,7 @@ TEST(GaussNewton, DoesNotPrepareUnusedHessianPattern) {
         SpMat hessian_pattern_at(const ConstVecRef&) const override {
             throw std::logic_error("Gauss-Newton must not request Hessian structure");
         }
-        Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+        Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
             if (J)
                 J->coeffs().setOnes();
             return x - Vec::Ones(1);

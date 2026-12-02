@@ -1,11 +1,11 @@
 #pragma once
 #include "litepgo/dof/response_assembler.hpp"
+#include "litepgo/energy/batch_matrix.hpp"
 #include "litepgo/energy/response/fixed_pattern_response.hpp"
 #include <atomic>
 #include <utility>
 
 namespace litepgo::energy {
-using BatchMatrix = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
 
 // Concurrent batch hooks; explicit values/Jacobians use TBB row-owned assembly.
 // Hooks must be thread-safe and must not depend on batch execution order.
@@ -26,13 +26,13 @@ class MeshResponse : public FixedPatternResponse {
                              bool transpose) const;
 
   private:
-    Vec jvp_at(const ConstVecRef& x, const ConstVecRef& dx) override;
-    Vec vjp_at(const ConstVecRef& x, const ConstVecRef& gy) override;
+    Vec jvp_at(const ConstVecRef& x, const ConstVecRef& dx) const override;
+    Vec vjp_at(const ConstVecRef& x, const ConstVecRef& gy) const override;
     BatchMatrix eval_batch_jacobian(std::span<const int> ids, const BatchMatrix& x) const;
     void gather(const std::vector<int>& ids, const ConstVecRef& x, BatchMatrix& result, bool output) const;
     Vec product(const ConstVecRef& x, const ConstVecRef& direction, bool transpose) const;
     MeshResponse(dof::ResponseAssembler assembler, int batch_size);
-    Vec eval_impl(const ConstVecRef& x, SpMat* J) override;
+    Vec eval_impl(const ConstVecRef& x, SpMat* J) const override;
     dof::ResponseAssembler assembler_;
     struct Batch {
         std::vector<int> ids;

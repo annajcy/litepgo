@@ -27,12 +27,12 @@ using Force = fem::VolumetricFemForceMaterialResponse<fem::TetP1Basis, fem::TetC
 
 class ForceResidual final : public energy::FixedPatternResponse {
   public:
-    ForceResidual(energy::Response& force, Vec observed)
+    ForceResidual(const energy::Response& force, Vec observed)
         : FixedPatternResponse(Eigen::MatrixXd::Ones(force.num_outputs(), force.num_inputs()).sparseView()),
           force_(force), observed_(std::move(observed)) {}
 
   private:
-    Vec eval_impl(const ConstVecRef& theta, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& theta, SpMat* J) const override {
         return (J ? ([&] {
                    auto evaluation = force_.evaluate(theta);
                    const auto derivative = evaluation->jacobian();
@@ -45,7 +45,7 @@ class ForceResidual final : public energy::FixedPatternResponse {
                   : force_.evaluate(theta)->value()) -
                observed_;
     }
-    energy::Response& force_;
+    const energy::Response& force_;
     Vec observed_;
 };
 

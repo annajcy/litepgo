@@ -28,9 +28,9 @@ $$
 make_response, *, convergence)` implements this map from parameters to full displacement:
 
 - `make_energy(p)` creates the **total** potential for those parameters.
-- `make_response(u)` returns a `Response` mapping parameters to the total potential's
-  state gradient at that fixed displacement, including parameter-dependent loads.
-  It has `num_parameters` inputs and `len(initial)` outputs.
+- `make_response(u)` returns a force response with `num_parameters` inputs and
+  `len(initial)` outputs. Its parameter Jacobian at fixed displacement must be
+  $B=\partial_p\nabla_u\Pi(u,p)$, including all parameter-dependent loads.
 - Every evaluation starts from the same `initial` vector. Fixed values come
   from that vector. Value-only requests skip the sensitivity solve.
 - Jacobian requests use the exact, unshifted $K_{ff}$, factorized once for all
@@ -53,11 +53,12 @@ equilibrium object and exposed to Python's cyclic garbage collector. The respons
 factory is called at the solved state only when derivatives on free DOFs are needed.
 Its evaluation prepares any needed dynamic structure at the current parameters.
 
-Callers must ensure
-`make_response(u).evaluate(p).value == make_energy(p).evaluate(u).gradient()` and that the
-response derivatives match that value. This is not checked automatically. Keep
-captured configuration fixed, copy the supplied state if retaining it, and check
-analytic derivatives against finite differences in tests.
+For a constant applied load $f$, the total gradient is $g_{\rm elastic}(u,p)-f$.
+The elastic force response alone supplies the correct $B$ because $\partial_p f=0$.
+When the load depends on $p$, include $-\partial_p f$ in the response derivative.
+Check $Bv$ against a finite difference of the total energy gradient in $p$, holding
+$u$ fixed. Compute reaction values from the total energy gradient. Keep captured
+configuration fixed and copy the supplied state if retaining it.
 
 The former matrix callback `partial(p,u)` is replaced by `make_response(u)`;
 `ParametricEnergy` and its views have been removed. Existing FEM force responses
@@ -78,13 +79,18 @@ with zeros at fixed DOFs. `evaluate(p).vjp(w)` solves the adjoint equation
 `K^T lambda = w_free` and returns `-B^T lambda_full`, extending the
 adjoint with zeros at fixed DOFs. Here `K` is the exact equilibrium Hessian
 and `B = make_response(u).evaluate(p).jacobian()`. Since the energy Hessian is symmetric, both paths
-use the existing direct stiffness solver.
+use the same direct stiffness solver. Each solve checks
+$\|K_{ff} x-b\|_2 \le 10^{-8}(1+\|b\|_2)$ after scaling both sides by
+$\max(1,\|b\|_\infty)$ to keep large finite directions representable.
 
 Each evaluation solves from the configured initial state once and retains the
 converged displacement. Products use one directional or adjoint right-hand-side
 solve and reuse the exact stiffness factorization, without forming the state
 Jacobian. Force response direct products also avoid assembling `B`.
-The full state-Jacobian structure is allocated only for `evaluation.jacobian()`.
+Only `evaluation.jacobian()` allocates the full state Jacobian. Its CSC matrix
+stores one entry per free DOF per parameter, including numerical zeros. The
+product of those counts must fit in a sparse index (32-bit signed integer).
+Use JVP or VJP for a single direction or observation weight.
 Gauss–Newton can request that explicit matrix through the same evaluation.
 
 ## Reactions and combined measurements
@@ -113,11 +119,13 @@ from each trial prediction.
 `state = equilibrium.evaluate(p)` binds an independent state to a copy of `p`.
 `state.value` solves from the configured initial displacement once. The first
 `state.jvp(v)`, `state.vjp(w)` or `state.jacobian()` prepares the force response
-and exact reduced stiffness; later derivatives reuse the factorization. Exact
-Newton runs reuse the converged EnergyEvaluation and its exact Hessian. Projected
-runs request the exact Hessian from that evaluation
-for derivatives. Symbolic analysis is reused only when the reduced pattern matches.
-No previous-iterate or shifted numeric factorization is used for derivatives.
+and factorizes the exact reduced stiffness. Later derivatives reuse both. The
+Newton solve releases its linear solver when it finishes. The derivative takes
+its Hessian from the converged energy evaluation, even when Newton used
+projection or damping. If the force factory or factorization fails, the
+converged displacement remains available and the next derivative request can retry.
+Evaluations share the initial displacement and DOF layout. Each evaluation owns
+its parameter snapshot, converged energy state, and sensitivity factorization.
 
 Torch saves the evaluation in each autograd context. Composed responses retain
 child evaluations, so neither route repeats the nonlinear solve in backward.

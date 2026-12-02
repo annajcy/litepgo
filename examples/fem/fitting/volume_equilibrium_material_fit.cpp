@@ -71,13 +71,14 @@ double reaction(const Problem& problem, const Eigen::Vector2d& theta, int axis, 
     const double height = problem.height;
     if (!theta.allFinite() || (theta.array() <= 0).any())
         throw std::domain_error("Invalid material parameters");
-    Elastic elastic(std::make_shared<litepgo::fem::PointwiseVolumetricAdapter<fem::NeoHookean>>(), map, geometry,
-                    std::vector<std::shared_ptr<litepgo::energy::Response>>(
-                        geometry.size(), std::make_shared<litepgo::energy::AffineResponse>(
-                                             litepgo::SpMat(9, 3), Eigen::Matrix3d::Identity().reshaped())),
-                    std::vector<std::shared_ptr<litepgo::energy::Response>>(
-                        geometry.size(),
-                        std::make_shared<litepgo::energy::AffineResponse>(litepgo::SpMat((theta).size(), 3), theta)));
+    const auto material = std::make_shared<fem::PointwiseVolumetricAdapter<fem::NeoHookean>>();
+    const std::vector<std::shared_ptr<energy::Response>> plastic(
+        geometry.size(), std::make_shared<energy::AffineResponse>(SpMat(9, 3), Eigen::Matrix3d::Identity().reshaped()));
+    const auto make_energy = [&](const Vec& p) {
+        const std::vector<std::shared_ptr<energy::Response>> parameters(
+            geometry.size(), std::make_shared<energy::AffineResponse>(SpMat(p.size(), 3), p));
+        return std::make_shared<Elastic>(material, map, geometry, plastic, parameters);
+    };
     Vec initial = Vec::Zero(map.num_dofs());
     for (int v : top_vertices)
         initial[3 * v + axis] = strain * height;
@@ -87,45 +88,27 @@ double reaction(const Problem& problem, const Eigen::Vector2d& theta, int axis, 
     // Partial force derivative at fixed displacement; equilibrium supplies du/dp separately.
     const auto make_response = [&](const Vec& displacement) {
         using Force = fem::VolumetricFemForceMaterialResponse<fem::TetP1Basis, fem::TetCentroidQuadrature>;
-        return std::make_shared<Force>(
-            std::make_shared<litepgo::fem::PointwiseVolumetricAdapter<fem::NeoHookean>>(), problem.parameter_map, map,
-            geometry, displacement,
-            std::vector<std::shared_ptr<litepgo::energy::Response>>(
-                geometry.size(), std::make_shared<litepgo::energy::AffineResponse>(
-                                     litepgo::SpMat(9, 3), Eigen::Matrix3d::Identity().reshaped())));
+        return std::make_shared<Force>(material, problem.parameter_map, map, geometry, displacement, plastic);
     };
-
-    solver::StaticEquilibriumResponse equilibrium(
-        2, fixed, initial, options,
-        [&](const Vec& parameters) -> std::shared_ptr<energy::Energy> {
-            ++problem.solves;
-            return std::make_shared<Elastic>(
-                std::make_shared<litepgo::fem::PointwiseVolumetricAdapter<fem::NeoHookean>>(), map, geometry,
-                std::vector<std::shared_ptr<litepgo::energy::Response>>(
-                    geometry.size(), std::make_shared<litepgo::energy::AffineResponse>(
-                                         litepgo::SpMat(9, 3), Eigen::Matrix3d::Identity().reshaped())),
-                std::vector<std::shared_ptr<litepgo::energy::Response>>(
-                    geometry.size(), std::make_shared<litepgo::energy::AffineResponse>(
-                                         litepgo::SpMat((parameters).size(), 3), parameters)));
-        },
-        make_response, litepgo::solver::AbsoluteConvergence(1e-10));
-    auto evaluation = equilibrium.evaluate(theta);
-    SpMat J;
-    if (derivative)
-        J = evaluation->jacobian();
-    const Vec displacement = evaluation->value();
-    const Vec gradient = elastic.evaluate(displacement)->gradient();
-    double force = 0;
-    for (int v : top_vertices)
-        force += gradient[3 * v + axis];
+    solver::StaticEquilibriumResponse equilibrium(2, fixed, initial, options, make_energy, make_response,
+                                                  solver::AbsoluteConvergence(1e-10));
+    const auto state = equilibrium.evaluate(theta);
+    const Vec displacement = state->value();
+    ++problem.solves;
+    const auto elastic = make_energy(theta);
+    const auto pose = elastic->evaluate(displacement);
     if (derivative) {
         const Eigen::MatrixXd force_derivative =
             Eigen::MatrixXd(make_response(displacement)->evaluate(theta)->jacobian()) +
-            elastic.evaluate(displacement)->hessian() * J;
+            pose->hessian() * state->jacobian();
         derivative->setZero();
         for (int v : top_vertices)
             *derivative += force_derivative.row(3 * v + axis);
     }
+    const Vec gradient = pose->gradient();
+    double force = 0;
+    for (int v : top_vertices)
+        force += gradient[3 * v + axis];
     return force;
 }
 class MaterialResidual final : public energy::FixedPatternResponse {
@@ -136,7 +119,7 @@ class MaterialResidual final : public energy::FixedPatternResponse {
           scales(scale) {}
 
   private:
-    Vec eval_impl(const ConstVecRef& q, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& q, SpMat* J) const override {
         Eigen::MatrixXd dense_J;
         const Eigen::Vector2d theta = q.array().exp().matrix();
         const Eigen::Vector2d forces = measurements_(theta, J ? &dense_J : nullptr);

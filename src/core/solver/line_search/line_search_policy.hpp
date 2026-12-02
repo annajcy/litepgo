@@ -3,8 +3,9 @@
 #include "litepgo/common/types.hpp"
 
 #include <memory>
-#include <vector>
+#include <optional>
 #include <stdexcept>
+#include <vector>
 
 namespace litepgo::energy {
 class Energy;
@@ -37,6 +38,9 @@ struct LineSearchResult {
     // Null on failure. On success this must evaluate x + alpha*d.
     std::shared_ptr<energy::EnergyEvaluation> evaluation;
     int evaluations = 0;
+
+    // Validate the policy result and return its full position, or nullopt on a failed search.
+    std::optional<Vec> accepted_position(const LineSearchContext& context) const;
 };
 
 class LineSearchPolicy {

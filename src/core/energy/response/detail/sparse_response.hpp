@@ -18,16 +18,16 @@ class SparseResponse : public Response {
     // Implementations return a normalized, validated structure.
     virtual SpMat make_jacobian_pattern(const ConstVecRef& x) const = 0;
     virtual SpMat make_hessian_pattern(const ConstVecRef& x) const = 0;
-    virtual Vec eval_impl(const ConstVecRef& x, SpMat* jacobian) = 0;
-    virtual void eval_hessian_impl(const ConstVecRef&, const ConstVecRef&, SpMat&) {
+    virtual Vec eval_impl(const ConstVecRef& x, SpMat* jacobian) const = 0;
+    virtual void eval_hessian_impl(const ConstVecRef&, const ConstVecRef&, SpMat&) const {
         throw std::logic_error("Response does not implement Hessian evaluation");
     }
 
   private:
-    Vec value_at(const ConstVecRef& x) final {
+    Vec value_at(const ConstVecRef& x) const final {
         return eval_impl(x, nullptr);
     }
-    std::pair<Vec, SpMat> value_jacobian_at(const ConstVecRef& x) final {
+    std::pair<Vec, SpMat> value_jacobian_at(const ConstVecRef& x) const final {
         SpMat J = make_jacobian_pattern(x);
 #ifndef NDEBUG
         const SpMat pattern = J;
@@ -39,7 +39,7 @@ class SparseResponse : public Response {
 #endif
         return {std::move(value), std::move(J)};
     }
-    SpMat hessian_at(const ConstVecRef& x, const ConstVecRef& weights) final {
+    SpMat hessian_at(const ConstVecRef& x, const ConstVecRef& weights) const final {
         SpMat H = make_hessian_pattern(x);
 #ifndef NDEBUG
         const SpMat pattern = H;

@@ -30,7 +30,7 @@ void MeshResponse::gather(const std::vector<int>& ids, const ConstVecRef& x, Bat
         result.row(b) = x(indices(ids[b])).transpose();
 }
 
-Vec MeshResponse::eval_impl(const ConstVecRef& x, SpMat* J) {
+Vec MeshResponse::eval_impl(const ConstVecRef& x, SpMat* J) const {
     ::litepgo::detail::BusyScope scope(busy_, "MeshResponse");
     tbb::parallel_for(std::size_t(0), batches_.size(), [&](std::size_t k) {
         auto& data = batches_[k];
@@ -49,22 +49,18 @@ Vec MeshResponse::eval_impl(const ConstVecRef& x, SpMat* J) {
              (jacobians.rows() != count * output_size || jacobians.cols() != input_size || !jacobians.allFinite())))
             throw std::logic_error("MeshResponse: invalid batch outputs");
         for (Eigen::Index b = 0; b < count; ++b) {
-            // Empty blocks use null pointers to avoid arithmetic on empty storage.
-            const Eigen::Map<const Vec> value(output_size ? values.data() + b * output_size : nullptr, output_size);
-            const Eigen::Map<const BatchMatrix> jacobian(
-                J && output_size && input_size ? data.jacobian.data() + b * output_size * input_size : nullptr,
-                J ? output_size : 0, J ? input_size : 0);
-            views_[ids[b]] = dof::ResponseAssembler::ElementView(value, jacobian);
+            views_[ids[b]] = dof::ResponseAssembler::ElementView(
+                detail::element_vector(&values, b), detail::element_matrix(J ? &jacobians : nullptr, b, output_size));
         }
     });
     Vec result;
     assembler_.assemble(views_, result, J);
     return result;
 }
-Vec MeshResponse::jvp_at(const ConstVecRef& x, const ConstVecRef& dx) {
+Vec MeshResponse::jvp_at(const ConstVecRef& x, const ConstVecRef& dx) const {
     return product(x, dx, false);
 }
-Vec MeshResponse::vjp_at(const ConstVecRef& x, const ConstVecRef& gy) {
+Vec MeshResponse::vjp_at(const ConstVecRef& x, const ConstVecRef& gy) const {
     return product(x, gy, true);
 }
 Vec MeshResponse::product(const ConstVecRef& x, const ConstVecRef& direction, bool transpose) const {
@@ -81,10 +77,8 @@ Vec MeshResponse::product(const ConstVecRef& x, const ConstVecRef& direction, bo
             (transpose ? assembler_.input_indices(ids.front()) : assembler_.output_indices(ids.front())).size();
         if (values.rows() != static_cast<Eigen::Index>(ids.size()) || values.cols() != size || !values.allFinite())
             throw std::logic_error("MeshResponse: invalid batch product");
-        for (std::size_t b = 0; b < ids.size(); ++b) {
-            const Eigen::Map<const Vec> value(size ? values.data() + b * size : nullptr, size);
-            views_[ids[b]] = dof::ResponseAssembler::ElementView(value);
-        }
+        for (std::size_t b = 0; b < ids.size(); ++b)
+            views_[ids[b]] = dof::ResponseAssembler::ElementView(detail::element_vector(&values, b));
     });
     Vec result = Vec::Zero(transpose ? num_inputs() : num_outputs());
     // Reduce in original element order, including repeated indices.

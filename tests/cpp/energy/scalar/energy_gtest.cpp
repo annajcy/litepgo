@@ -260,6 +260,23 @@ TEST(EnergyEvaluation, RejectsUncompressedExactAndProjectedResultsWithoutAbortin
 }
 #endif
 
+TEST(EnergyEvaluation, FactoryMustReturnTheRequestedModelAndPoint) {
+    struct CachedEnergy final : litepgo::energy::Energy {
+        CachedEnergy() : Energy(1) {}
+        std::shared_ptr<litepgo::energy::EnergyEvaluation> cached;
+        std::shared_ptr<litepgo::energy::EnergyEvaluation>
+        make_evaluation(const litepgo::ConstVecRef& x) const override {
+            return cached ? cached : Energy::make_evaluation(x);
+        }
+    } model, other;
+    const auto x = litepgo::Vec::Ones(1);
+    model.cached = other.evaluate(x);
+    EXPECT_THROW(model.evaluate(x), std::logic_error);
+    model.cached.reset();
+    model.cached = model.evaluate(x);
+    EXPECT_THROW(model.evaluate(litepgo::Vec::Zero(1)), std::logic_error);
+}
+
 TEST(EnergyEvaluation, NestedChildrenOwnIndependentSnapshots) {
     using namespace litepgo;
     static_assert(!std::is_copy_constructible_v<energy::EnergyEvaluation>);

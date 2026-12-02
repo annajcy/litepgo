@@ -24,18 +24,18 @@ class IdentityResponse final : public FixedPatternResponse {
         return pattern;
     }
 
-    Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
         if (J)
             J->coeffs().setOnes();
         return x;
     }
-    Vec jvp_at(const ConstVecRef&, const ConstVecRef& dx) override {
+    Vec jvp_at(const ConstVecRef&, const ConstVecRef& dx) const override {
         return dx;
     }
-    Vec vjp_at(const ConstVecRef&, const ConstVecRef& weights) override {
+    Vec vjp_at(const ConstVecRef&, const ConstVecRef& weights) const override {
         return weights;
     }
-    void eval_hessian_impl(const ConstVecRef&, const ConstVecRef&, SpMat&) override {}
+    void eval_hessian_impl(const ConstVecRef&, const ConstVecRef&, SpMat&) const override {}
 };
 
 } // namespace litepgo::energy

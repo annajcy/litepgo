@@ -20,7 +20,7 @@ template <Quadrature3D Q> class VolumetricElement3D final {
         double w_dV;
     };
 
-    explicit VolumetricElement3D(energy::Response& geometry) {
+    explicit VolumetricElement3D(const energy::Response& geometry) {
         if ((geometry.num_inputs() != 3 || geometry.num_outputs() != 3) || !Q::points().allFinite() ||
             !Q::weights().allFinite())
             throw std::invalid_argument("VolumetricElement3D: invalid reference components or quadrature");

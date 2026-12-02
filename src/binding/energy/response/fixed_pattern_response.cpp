@@ -12,14 +12,14 @@ void bind_fixed_pattern_response(nb::module_& m) {
     nb::class_<FixedPatternResponse, Response, PyResponse<FixedPatternResponse>>(m, "FixedPatternResponse")
         .def(
             "jvp_at",
-            [](FixedPatternResponse& r, const ConstVecRef& x, const ConstVecRef& d) {
-                return dynamic_cast<PyResponse<FixedPatternResponse>&>(r).default_jvp(x, d);
+            [](const FixedPatternResponse& r, const ConstVecRef& x, const ConstVecRef& d) {
+                return dynamic_cast<const PyResponse<FixedPatternResponse>&>(r).default_jvp(x, d);
             },
             "x"_a, "dx"_a)
         .def(
             "vjp_at",
-            [](FixedPatternResponse& r, const ConstVecRef& x, const ConstVecRef& d) {
-                return dynamic_cast<PyResponse<FixedPatternResponse>&>(r).default_vjp(x, d);
+            [](const FixedPatternResponse& r, const ConstVecRef& x, const ConstVecRef& d) {
+                return dynamic_cast<const PyResponse<FixedPatternResponse>&>(r).default_vjp(x, d);
             },
             "x"_a, "weights"_a)
         .def(nb::init<const SparseArgument&, const std::optional<SparseArgument>&>(), "pattern"_a,

@@ -215,13 +215,13 @@ TEST(StaticEquilibriumResponse, ResponseProductsAvoidExplicitParameterJacobian) 
         Eigen::Matrix<double, 2, 3> A = (Eigen::Matrix<double, 2, 3>() << 1, 2, -1, 3, -2, .5).finished();
 
       private:
-        Vec eval_impl(const ConstVecRef&, SpMat*) override {
+        Vec eval_impl(const ConstVecRef&, SpMat*) const override {
             throw std::logic_error("explicit B requested");
         }
-        Vec jvp_at(const ConstVecRef&, const ConstVecRef& v) override {
+        Vec jvp_at(const ConstVecRef&, const ConstVecRef& v) const override {
             return -A * v;
         }
-        Vec vjp_at(const ConstVecRef&, const ConstVecRef& w) override {
+        Vec vjp_at(const ConstVecRef&, const ConstVecRef& w) const override {
             return -A.transpose() * w;
         }
     };
@@ -247,10 +247,16 @@ TEST(StaticEquilibriumResponse, ResponseProductsAvoidExplicitParameterJacobian) 
     EXPECT_TRUE(eq.evaluate(p)->jvp(p).isApprox(J * p));
     EXPECT_TRUE(eq.evaluate(p)->vjp(w).isApprox(J.transpose() * w));
     EXPECT_THROW(eq.evaluate(p)->jacobian(), std::logic_error);
+    auto retry = eq.evaluate(p);
+    const Vec equilibrium = retry->value();
     invalid = true;
-    EXPECT_THROW(eq.evaluate(p)->vjp(w), std::invalid_argument);
+    EXPECT_THROW(retry->vjp(w), std::invalid_argument);
+    EXPECT_EQ(retry->value(), equilibrium);
     invalid = false;
-    EXPECT_TRUE(eq.evaluate(p)->vjp(w).isApprox(J.transpose() * w));
+    EXPECT_TRUE(retry->vjp(w).isApprox(J.transpose() * w));
+    const int prepared_calls = calls;
+    EXPECT_TRUE(retry->jvp(p).isApprox(J * p));
+    EXPECT_EQ(calls, prepared_calls);
 }
 } // namespace litepgo::solver::test
 

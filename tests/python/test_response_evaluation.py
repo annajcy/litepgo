@@ -40,6 +40,17 @@ def test_equilibrium_state_reuses_solve_and_force(kind):
     with pytest.raises(RuntimeError): state.hessian(np.ones(3))
 
 
+def test_gauss_newton_reuses_each_accepted_equilibrium():
+    eq, calls, _ = problem()
+    options = solver.GaussNewtonOptions(gradient_tolerance=1e-9)
+    result = solver.gauss_newton_solve(eq, np.ones(2), options)
+    assert result.status == solver.GaussNewtonStatus.Converged
+    assert result.iterations > 0
+    # This linear problem accepts every trial, so only one new equilibrium per step is needed.
+    assert calls == dict(energy=result.iterations + 1, force=result.iterations + 1)
+    assert result.evaluations == 2 * result.iterations + 1
+
+
 @pytest.mark.parametrize('composed', [False, True])
 def test_torch_two_forwards_reverse_backward(composed):
     eq, calls, J = problem()

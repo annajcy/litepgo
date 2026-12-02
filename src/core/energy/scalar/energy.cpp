@@ -18,7 +18,7 @@ std::shared_ptr<EnergyEvaluation> Energy::evaluate(const ConstVecRef& x) const {
     if (x.size() != num_dofs_ || !x.allFinite())
         throw std::invalid_argument("Energy::evaluate: invalid input");
     auto result = make_evaluation(x);
-    if (!result || result->num_dofs() != num_dofs_)
+    if (!result || !detail::EvaluationAccess::is_at(*result, *this, x))
         throw std::logic_error("Energy: invalid evaluation");
     return result;
 }

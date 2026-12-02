@@ -16,14 +16,14 @@ class Affine final : public FixedPatternResponse {
           A_(std::move(A)) {}
 
   private:
-    Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
         if (J)
             for (int c = 0; c < J->outerSize(); ++c)
                 for (SpMat::InnerIterator it(*J, c); it; ++it)
                     it.valueRef() = A_(it.row(), c);
         return A_ * x + Vec::Ones(num_outputs());
     }
-    void eval_hessian_impl(const ConstVecRef&, const ConstVecRef&, SpMat&) override {}
+    void eval_hessian_impl(const ConstVecRef&, const ConstVecRef&, SpMat&) const override {}
     Eigen::MatrixXd A_;
 };
 // C2 at zero. Its Jacobian pattern is conservative and fixed; only its Hessian pattern changes.
@@ -45,7 +45,7 @@ class Flip final : public DynamicPatternResponse {
         H.makeCompressed();
         return H;
     }
-    Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
         const double s = std::max(0., x[0]);
         if (J) {
             J->coeffRef(0, 0) = -1;
@@ -55,14 +55,14 @@ class Flip final : public DynamicPatternResponse {
         }
         return Eigen::Vector2d(-x[0], x[1] + s * s * s);
     }
-    void eval_hessian_impl(const ConstVecRef& x, const ConstVecRef& w, SpMat& H) override {
+    void eval_hessian_impl(const ConstVecRef& x, const ConstVecRef& w, SpMat& H) const override {
         if (!linalg::same_pattern(H, hessian_pattern_at(x)))
             throw std::logic_error("Incorrect Hessian structure");
         if (H.nonZeros())
             H.valuePtr()[0] = 6 * x[0] * w[1];
     }
 };
-void check_hessian(Response& r, const Vec& x, const Vec& w) {
+void check_hessian(const Response& r, const Vec& x, const Vec& w) {
     const Eigen::MatrixXd H = r.evaluate(x)->hessian(w);
     Eigen::MatrixXd numerical(x.size(), x.size());
     for (int j = 0; j < x.size(); ++j) {
@@ -149,7 +149,7 @@ TEST(ResponseHessian, MixedComponentHessiansAndNestedComposition) {
             : FixedPatternResponse(Eigen::Matrix2d::Ones().sparseView(), Eigen::Matrix2d::Ones().sparseView()) {}
 
       private:
-        Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+        Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
             if (J) {
                 J->coeffRef(0, 0) = 2 * x[0];
                 J->coeffRef(0, 1) = 1;
@@ -158,7 +158,7 @@ TEST(ResponseHessian, MixedComponentHessiansAndNestedComposition) {
             }
             return Eigen::Vector2d(x[0] * x[0] + x[1], x[0] * x[1]);
         }
-        void eval_hessian_impl(const ConstVecRef&, const ConstVecRef& w, SpMat& H) override {
+        void eval_hessian_impl(const ConstVecRef&, const ConstVecRef& w, SpMat& H) const override {
             H.coeffRef(0, 0) = 2 * w[0];
             H.coeffRef(0, 1) = H.coeffRef(1, 0) = w[1];
             H.coeffRef(1, 1) = 0;
@@ -188,10 +188,10 @@ TEST(ResponseHessian, InvalidPatternsAndResultsAreRejected) {
         int mode = 0;
 
       private:
-        Vec eval_impl(const ConstVecRef& x, SpMat*) override {
+        Vec eval_impl(const ConstVecRef& x, SpMat*) const override {
             return x;
         }
-        void eval_hessian_impl(const ConstVecRef&, const ConstVecRef&, SpMat& H) override {
+        void eval_hessian_impl(const ConstVecRef&, const ConstVecRef&, SpMat& H) const override {
             if (mode == 0)
                 H.resize(1, 1);
             if (mode == 1)
@@ -246,13 +246,13 @@ class PositiveCube final : public DynamicPatternResponse {
         ++hessian_queries;
         return invalid_hessian ? SpMat(2, 2) : pattern(x);
     }
-    Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
         const double s = std::max(0., x[0]);
         if (J && J->nonZeros())
             J->valuePtr()[0] = 3 * s * s;
         return Vec::Constant(1, s * s * s);
     }
-    void eval_hessian_impl(const ConstVecRef& x, const ConstVecRef& w, SpMat& H) override {
+    void eval_hessian_impl(const ConstVecRef& x, const ConstVecRef& w, SpMat& H) const override {
         if (H.nonZeros())
             H.valuePtr()[0] = 6 * x[0] * w[0];
     }
@@ -297,16 +297,16 @@ TEST(ResponseEvaluation, MathematicalSubclassNeedsNoSparseProtocolAndAllowsValue
         bool bad_shape = false;
 
       private:
-        Vec value_at(const ConstVecRef& x) override {
+        Vec value_at(const ConstVecRef& x) const override {
             return x.array().square();
         }
-        std::pair<Vec, SpMat> value_jacobian_at(const ConstVecRef& x) override {
+        std::pair<Vec, SpMat> value_jacobian_at(const ConstVecRef& x) const override {
             SpMat J(bad_shape ? 2 : 1, 1);
             J.insert(0, 0) = 2 * x[0];
             J.makeCompressed();
             return {value_at(x), J};
         }
-        SpMat hessian_at(const ConstVecRef&, const ConstVecRef& weights) override {
+        SpMat hessian_at(const ConstVecRef&, const ConstVecRef& weights) const override {
             return Eigen::MatrixXd::Constant(1, 1, 2 * weights[0]).sparseView();
         }
     } r;
@@ -369,13 +369,13 @@ TEST(ResponseEvaluation, DebugRejectsNoncanonicalOwningResults) {
         }
 
       private:
-        Vec value_at(const ConstVecRef& x) override {
+        Vec value_at(const ConstVecRef& x) const override {
             return x;
         }
-        std::pair<Vec, SpMat> value_jacobian_at(const ConstVecRef& x) override {
+        std::pair<Vec, SpMat> value_jacobian_at(const ConstVecRef& x) const override {
             return {x, matrix()};
         }
-        SpMat hessian_at(const ConstVecRef&, const ConstVecRef&) override {
+        SpMat hessian_at(const ConstVecRef&, const ConstVecRef&) const override {
             return matrix();
         }
         static SpMat matrix() {

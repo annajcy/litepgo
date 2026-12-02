@@ -46,15 +46,15 @@ TEST(ResponseComposition, ProductsNeverRequestExplicitLocalJacobians) {
         Direct() : FixedPatternResponse(Eigen::Matrix2d::Identity().sparseView()) {}
 
       private:
-        Vec eval_impl(const ConstVecRef& x, SpMat* J) override {
+        Vec eval_impl(const ConstVecRef& x, SpMat* J) const override {
             if (J)
                 throw std::logic_error("explicit Jacobian requested");
             return x.array().square();
         }
-        Vec jvp_at(const ConstVecRef& x, const ConstVecRef& v) override {
+        Vec jvp_at(const ConstVecRef& x, const ConstVecRef& v) const override {
             return 2 * x.cwiseProduct(v);
         }
-        Vec vjp_at(const ConstVecRef& x, const ConstVecRef& w) override {
+        Vec vjp_at(const ConstVecRef& x, const ConstVecRef& w) const override {
             return 2 * x.cwiseProduct(w);
         }
     };

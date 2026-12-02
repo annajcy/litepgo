@@ -114,23 +114,20 @@ Observation measure(const Problem& problem, const Factories& factories, const Ve
     solver::StaticEquilibriumResponse equilibrium(2, problem.fixed, load * problem.prescribed, options,
                                                   factories.make_energy, factories.make_response,
                                                   litepgo::solver::AbsoluteConvergence(1e-13));
-    SpMat state_jacobian = SpMat();
-    const Vec displacement = (need_jacobian ? ([&] {
-        auto evaluation = equilibrium.evaluate(p);
-        state_jacobian = evaluation->jacobian();
-        return evaluation->value();
-    }())
-                                            : equilibrium.evaluate(p)->value());
+    const auto state = equilibrium.evaluate(p);
+    const Vec displacement = state->value();
 
     // 2. Compute force and its total derivative along the equilibrium branch.
     const auto elastic = factories.make_energy(p);
-    const Vec force = elastic->evaluate(displacement)->gradient();
+    const auto pose = elastic->evaluate(displacement);
+    SpMat state_jacobian;
     Eigen::MatrixXd reaction_jacobian;
     if (need_jacobian) {
+        state_jacobian = state->jacobian();
         const SpMat force_parameter_jacobian = factories.make_response(displacement)->evaluate(p)->jacobian();
-        const SpMat stiffness = elastic->evaluate(displacement)->hessian();
-        reaction_jacobian = Eigen::MatrixXd(force_parameter_jacobian) + stiffness * state_jacobian;
+        reaction_jacobian = Eigen::MatrixXd(force_parameter_jacobian) + pose->hessian() * state_jacobian;
     }
+    const Vec force = pose->gradient();
 
     // 3. Observe free displacement, followed by the reactions at fixed DOFs.
     const int num_free = problem.fixed.num_free();
@@ -159,7 +156,7 @@ class Residual final : public energy::FixedPatternResponse {
           measurement_(std::move(measurement)), target_(std::move(target)), scales_(std::move(scales)) {}
 
   private:
-    Vec eval_impl(const ConstVecRef& p, SpMat* J) override {
+    Vec eval_impl(const ConstVecRef& p, SpMat* J) const override {
         const auto observation = measurement_(p, J != nullptr);
         if (J)
             for (int c = 0; c < num_inputs(); ++c)

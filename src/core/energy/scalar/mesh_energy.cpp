@@ -119,10 +119,8 @@ double MeshEnergy::assemble_values(const ConstVecRef& x, Vec* gradient, SpMat* h
             if (hessian && project)
                 project_local_hessian(H.middleRows(b * n, n));
             if (gradient || hessian) {
-                const Eigen::Map<const Vec> local_g(gradient && n ? g.data() + b * n : nullptr, gradient ? n : 0);
-                const Eigen::Map<const BatchMatrix> local_H(hessian && n ? H.data() + b * n * n : nullptr,
-                                                            hessian ? n : 0, hessian ? n : 0);
-                views_[e] = dof::EnergyAssembler::ElementView(local_g, local_H);
+                views_[e] = dof::EnergyAssembler::ElementView(detail::element_vector(gradient ? &g : nullptr, b),
+                                                              detail::element_matrix(hessian ? &H : nullptr, b, n));
             }
         }
     });

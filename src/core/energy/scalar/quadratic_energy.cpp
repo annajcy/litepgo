@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <stdexcept>
 #include <utility>
 
@@ -31,7 +32,10 @@ const SpMat& checked_symmetric(SpMat& A) {
     double asymmetry = 0.0;
     for (Eigen::Index k = 0; k < A.nonZeros(); ++k) {
         scale = std::max(scale, std::abs(A.valuePtr()[k]));
-        asymmetry = std::max(asymmetry, std::abs(A.valuePtr()[k] - transposed.valuePtr()[k]));
+        const double a = A.valuePtr()[k], b = transposed.valuePtr()[k];
+        asymmetry = std::max(asymmetry, std::abs(a - b));
+        // The derivative of x^T A x uses the symmetric part, including within tolerance.
+        A.valuePtr()[k] = std::midpoint(a, b);
     }
     if (asymmetry > 1e-12 * scale) {
         throw std::invalid_argument("QuadraticEnergy requires a symmetric matrix");

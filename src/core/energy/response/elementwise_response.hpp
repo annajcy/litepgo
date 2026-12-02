@@ -40,7 +40,7 @@ class ElementwiseResponse final : public Response {
         return {map.num_elements() * transform->num_outputs(), map.num_dofs(), std::move(rows), std::move(cols)};
     }
     ElementwiseResponse(dof::ResponseAssembler assembler, std::shared_ptr<Response> transform);
-    std::shared_ptr<ResponseEvaluation> make_evaluation(const ConstVecRef& x) override;
+    std::shared_ptr<ResponseEvaluation> make_evaluation(const ConstVecRef& x) const override;
     dof::ResponseAssembler assembler_;
     std::shared_ptr<Response> transform_;
 };

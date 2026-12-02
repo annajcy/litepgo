@@ -1,21 +1,20 @@
 #pragma once
-#include "litepgo/common/types.hpp"
+#include "litepgo/energy/batch_matrix.hpp"
 #include <optional>
 
 namespace litepgo::fem::detail {
 // Batch rows hold vectors; consecutive groups of rows hold matrices.
-template <class Matrix> std::optional<StridedVecRef> batch_vector_view(Matrix* output, Eigen::Index batch) {
+inline std::optional<StridedVecRef> batch_vector_view(energy::BatchMatrix* output, Eigen::Index batch) {
     if (!output)
         return std::nullopt;
-    return StridedVecRef(output->row(batch).transpose());
+    return StridedVecRef(Eigen::Map<Vec>(energy::detail::element_data(*output, batch, 1), output->cols()));
 }
-template <class Matrix>
-std::optional<StridedMatRef> batch_matrix_view(Matrix* output, Eigen::Index batch, Eigen::Index rows) {
+inline std::optional<StridedMatRef> batch_matrix_view(energy::BatchMatrix* output, Eigen::Index batch,
+                                                      Eigen::Index rows) {
     if (!output)
         return std::nullopt;
-    static_assert(Matrix::IsRowMajor);
     Eigen::Map<Eigen::MatrixXd, 0, Eigen::Stride<Eigen::Dynamic, Eigen::Dynamic>> block(
-        output->data() + batch * rows * output->outerStride(), rows, output->cols(),
+        energy::detail::element_data(*output, batch, rows), rows, output->cols(),
         Eigen::Stride<Eigen::Dynamic, Eigen::Dynamic>(output->innerStride(), output->outerStride()));
     return StridedMatRef(block);
 }

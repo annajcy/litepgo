@@ -21,7 +21,8 @@ namespace litepgo::fem::test {
 namespace {
 
 struct ReferenceResponse : energy::Response {
-    int components = 3, queries = 0;
+    int components = 3;
+    mutable int queries = 0;
     Eigen::MatrixXd J_X = Eigen::Matrix3d::Identity();
     int num_inputs() const noexcept override {
         return 3;
@@ -29,10 +30,10 @@ struct ReferenceResponse : energy::Response {
     int num_outputs() const noexcept override {
         return components;
     }
-    Vec value_at(const ConstVecRef&) override {
+    Vec value_at(const ConstVecRef&) const override {
         return Vec::Zero(components);
     }
-    std::pair<Vec, SpMat> value_jacobian_at(const ConstVecRef& x) override {
+    std::pair<Vec, SpMat> value_jacobian_at(const ConstVecRef& x) const override {
         ++queries;
         return {value_at(x), J_X.sparseView()};
     }

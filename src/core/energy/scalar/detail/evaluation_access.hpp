@@ -8,6 +8,9 @@ struct EvaluationAccess {
     static double change(EnergyEvaluation& start, EnergyEvaluation& end, const Vec& increment) {
         return start.change_with_increment(end, increment);
     }
+    static bool is_at(const EnergyEvaluation& e, const Energy& model, const ConstVecRef& x) {
+        return &e.energy_ == &model && e.x_.size() == x.size() && e.x_ == x;
+    }
     static const Vec& gradient(EnergyEvaluation& e) {
         if (!e.gradient_)
             e.save(e.compute(true, false), true, false, false);
