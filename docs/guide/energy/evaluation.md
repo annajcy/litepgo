@@ -34,14 +34,24 @@ Native composition and solver internals read the cached derivatives by const
 reference; this does not change the owning results returned by the public C++
 and Python methods. Cached storage stays valid for the evaluation's lifetime.
 
-For an energy difference, call `base.energy_change_to(trial)` (C++ uses the
-same method name). A mesh evaluation retains one double per element after its
-first value or derivative request. It subtracts matching element values and
-sums the differences with compensated summation in element order. Multiple
-trial points can reuse the same base evaluation. An affine map delegates to
-its child at the mapped endpoints. A weighted sum combines signed, weighted
-child differences. Other energies default to subtracting their cached scalar
-values. Precision within each leaf still depends on its energy kernel.
+Use `base.energy_change_to(trial)` to measure the signed change between two
+evaluations of the same model. Multiple trials can reuse the base evaluation.
+An affine map passes the increment `T * (x_trial - x_base)` to its child,
+preserving small motions through large coordinate offsets. A weighted sum
+combines its children's changes with compensated summation.
+
+| Energy | How the change is evaluated |
+| --- | --- |
+| Plane penalty | For a vertex penetrating at both ends, multiply its signed penetration increment by the average endpoint penalty force. On entering or leaving contact, use the active endpoint's penalty energy. |
+| IPC Toolkit | Match the two evaluations' active features. For a shared feature, use the increment of squared distance and a log-ratio for the barrier. Include changes in the edge mollifier and the feature weight. An entering or departing feature contributes its endpoint energy. |
+| Mid-edge shell with native Koiter StVK | Compute finite changes of the metric and curvature from edge displacements. Koiter energy is quadratic in these forms, so its signed change equals the midpoint material stress contracted with the change in forms, integrated over reference area. |
+| Other mesh materials | Each evaluation retains its element energies. Subtract the corresponding element values and use compensated summation in element order. |
+| Other scalar energies | The default subtracts the two cached scalar values. |
+
+The contact search runs at both endpoints. IPC Toolkit candidates are culled
+in parallel and the active primitives contribute their reference-area weights
+in a fixed order. This keeps repeated evaluations of the same active set
+reproducible when worker counts change.
 
 Every evaluation owns an independent input snapshot, including weighted-sum
 children. Affine-mapped children own the transformed input `T*x+b`. Changing or

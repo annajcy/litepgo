@@ -123,3 +123,63 @@ def test_mollified_ee_keeps_four_vertices_for_a_vertex_edge_closest_feature(make
     rows = [i for i, kind in enumerate(snapshot.types) if kind == "EE" and snapshot.mollifiers[i] < 1]
     assert rows
     assert any(set(snapshot.vertex_ids[i]) == {0, 1, 3, 4} for i in rows)
+
+
+@pytest.mark.skipif(not hasattr(contact, "IPCTKContactEnergy"), reason="toolkit backend disabled")
+@pytest.mark.parametrize("physical", [False, True])
+def test_toolkit_change_matches_four_features_and_mollifier(physical):
+    from litepgo import energy, tbb_thread_limit
+    import scipy.sparse as sp
+
+    surface = example.contact_scene()
+    options = contact.IPCTKContactOptions(dhat=.7, min_distance=.05, use_physical_barrier=physical)
+    raw = contact.IPCTKContactEnergy(surface, options)
+    positions = surface.positions.ravel()
+    model = energy.AffineMappedEnergy(raw, sp.eye(len(positions), format='csc'), positions)
+    direction = np.random.default_rng(42).normal(size=len(positions))
+    with tbb_thread_limit(1):
+        origin = model.evaluate(np.zeros_like(positions))
+        gradient = origin.gradient()
+    with tbb_thread_limit(4):
+        # An independent contact search must give the same integrated feature weights.
+        assert origin.energy_change_to(model.evaluate(np.zeros_like(positions))) == 0.
+        tiny = model.evaluate(1e-15 * direction)
+        expected = 1e-15 * (gradient @ direction)
+        assert origin.energy_change_to(tiny) == pytest.approx(expected, rel=3e-12, abs=0)
+        separated = np.zeros_like(positions).reshape(5, 6, 3)
+        separated[:, 3:, 2] += 20.
+        for displacement in (.002 * direction, separated.ravel()):
+            end = model.evaluate(displacement)
+            delta = end.value - origin.value
+            assert origin.energy_change_to(end) == pytest.approx(delta, rel=2e-12)
+            assert end.energy_change_to(origin) == pytest.approx(-delta, rel=2e-12)
+
+
+@pytest.mark.skipif(not hasattr(contact, "IPCTKContactEnergy"), reason="toolkit backend disabled")
+def test_toolkit_duplicate_area_weights_are_reproducible_across_workers():
+    from litepgo import tbb_thread_limit
+
+    # All pairs of incident faces around the two tips share the same closest
+    # vertices. Their unequal reference areas must add in a repeatable order.
+    vertices, faces = [], []
+    for count, sign in [(17, -1), (19, 1)]:
+        tip = len(vertices)
+        vertices.append([0., 0., sign * .01])
+        angle = np.arange(count) * (2*np.pi/count)
+        radius = 1 + .3*np.cos(3*angle)
+        vertices.extend(zip(radius*np.cos(angle), radius*np.sin(angle), sign*(1.5 + .2*np.sin(angle))))
+        faces.extend((tip, tip+1+i, tip+1+(i+1) % count) for i in range(count))
+    surface = mesh.TriangleMesh(np.array(vertices), np.array(faces, dtype=np.int32))
+    barrier = contact.IPCTKContactEnergy(surface, contact.IPCTKContactOptions(dhat=.04))
+    x = surface.positions.ravel()
+    with tbb_thread_limit(1):
+        base = barrier.evaluate(x)
+        ref = barrier.contact_snapshot(x)
+        assert "VV" in ref.types
+        base.value
+    for workers in (4, 2, 4):
+        with tbb_thread_limit(workers):
+            other = barrier.contact_snapshot(x)
+            np.testing.assert_array_equal(ref.vertex_ids, other.vertex_ids)
+            np.testing.assert_array_equal(ref.weights, other.weights)
+            assert base.energy_change_to(barrier.evaluate(x)) == 0

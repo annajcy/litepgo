@@ -1,5 +1,7 @@
 #include "litepgo/contact/ipctk_contact_energy.hpp"
+#include "detail/ipctk_barrier_change.hpp"
 #include "litepgo/contact/detail/pair_weights.hpp"
+#include "litepgo/energy/scalar/detail/compensated_sum.hpp"
 
 #include <ipc/broad_phase/lbvh.hpp>
 #include <ipc/candidates/candidates.hpp>
@@ -9,8 +11,9 @@
 #include <ipc/ipc.hpp>
 #include <ipc/potentials/barrier_potential.hpp>
 #include <tbb/blocked_range.h>
-#include <tbb/parallel_for.h>
 #include <tbb/enumerable_thread_specific.h>
+#include <tbb/parallel_for.h>
+#include <tbb/task_arena.h>
 
 #include <algorithm>
 #include <array>
@@ -182,11 +185,41 @@ struct IPCTKContactEnergy::Impl {
         searches.fetch_add(1, std::memory_order_relaxed);
         ipc::NormalCollisions result;
         result.set_use_area_weighting(use_area_weighting);
+        ipc::Candidates candidates;
+        candidates.build(mesh, V, .5 * (dhat + min_distance));
+        // Toolkit reduces primitive areas into shared feature weights. Fix the
+        // addition order so equal geometry has equal weights in both evaluations.
+        // Distance filtering and the BVH remain parallel; only active primitives
+        // participate in the ordered reduction.
+        const double cutoff = (dhat + min_distance) * (dhat + min_distance);
+        const auto keep_active = [&](auto& primitives) {
+            std::vector<char> active(primitives.size());
+            tbb::parallel_for(size_t(0), primitives.size(), [&](size_t i) {
+                auto& p = primitives[i];
+                if constexpr (std::is_same_v<std::decay_t<decltype(p)>, ipc::EdgeEdgeCandidate>) {
+                    if (p.edge0_id > p.edge1_id)
+                        std::swap(p.edge0_id, p.edge1_id);
+                }
+                active[i] = p.compute_distance(p.dof(V, mesh.edges(), mesh.faces())) < cutoff;
+            });
+            size_t n = 0;
+            for (size_t i = 0; i < active.size(); ++i)
+                if (active[i])
+                    primitives[n++] = primitives[i];
+            primitives.erase(primitives.begin() + n, primitives.end());
+            std::sort(primitives.begin(), primitives.end());
+        };
+        keep_active(candidates.vv_candidates);
+        keep_active(candidates.ev_candidates);
+        keep_active(candidates.ee_candidates);
+        keep_active(candidates.fv_candidates);
+        tbb::task_arena ordered(1);
+        const auto build = [&](ipc::NormalCollisions& out, const ipc::Candidates& subset) {
+            ordered.execute([&] { out.build(subset, mesh, V, dhat, min_distance); });
+        };
         if (!pair_weights.configured()) {
-            result.build(mesh, V, dhat, min_distance);
+            build(result, candidates);
         } else {
-            ipc::Candidates candidates;
-            candidates.build(mesh, V, .5 * (dhat + min_distance));
             // Equal-multiplier buckets preserve original primitive provenance through Toolkit's feature reduction.
             std::map<double, ipc::Candidates> buckets;
             const auto add = [&](const auto& list, auto member) {
@@ -203,7 +236,7 @@ struct IPCTKContactEnergy::Impl {
             for (const auto& [w, subset] : buckets) {
                 ipc::NormalCollisions local;
                 local.set_use_area_weighting(use_area_weighting);
-                local.build(subset, mesh, V, dhat, min_distance);
+                build(local, subset);
                 const auto append = [&](auto& to, const auto& from) {
                     for (auto p : from) {
                         p.weight = detail::checked_pair_weight(p.weight * w);
@@ -340,6 +373,47 @@ class IPCTKContactEnergy::Evaluation final : public energy::EnergyEvaluation {
     }
     energy::EnergyValues compute_projected() override {
         return values(true, true, true);
+    }
+    double compute_incremental_change(energy::EnergyEvaluation& trial, const Vec& increment) override {
+        const auto& end = dynamic_cast<const Evaluation&>(trial);
+        const auto& a = collisions();
+        const auto& b = end.collisions();
+        const auto& edges = impl.mesh.edges();
+        const auto& faces = impl.mesh.faces();
+        energy::detail::CompensatedSum sum;
+        // Both lists already have the same vertex ordering as assembly. Newly active
+        // and departed features contribute their single endpoint energy.
+        const auto merge = [&](const auto& left, const auto& right) {
+            size_t i = 0, j = 0;
+            while (i < left.size() || j < right.size()) {
+                if (j == right.size() ||
+                    (i < left.size() && left[i].vertex_ids(edges, faces) < right[j].vertex_ids(edges, faces))) {
+                    const auto& p = left[i++];
+                    sum.add(-impl.barrier(p, p.dof(V, edges, faces)));
+                } else if (i == left.size() || right[j].vertex_ids(edges, faces) < left[i].vertex_ids(edges, faces)) {
+                    const auto& p = right[j++];
+                    sum.add(impl.barrier(p, p.dof(end.V, edges, faces)));
+                } else {
+                    const auto& p = left[i++];
+                    const auto& q = right[j++];
+                    const auto p0 = p.dof(V, edges, faces), p1 = q.dof(end.V, edges, faces);
+                    if (!(p == q)) { // Same vertices, different cached closest feature.
+                        sum.add(impl.barrier(q, p1) - impl.barrier(p, p0));
+                        continue;
+                    }
+                    const auto ids = p.vertex_ids(edges, faces);
+                    ipc::VectorMax12d dp(p0.size());
+                    for (int k = 0; k < p.num_vertices(); ++k)
+                        dp.segment<3>(3 * k) = increment.segment<3>(3 * ids[k]);
+                    sum.add(detail::barrier_change(p, q, p0, p1, dp, impl.barrier));
+                }
+            }
+        };
+        merge(a.vv_collisions, b.vv_collisions);
+        merge(a.ev_collisions, b.ev_collisions);
+        merge(a.ee_collisions, b.ee_collisions);
+        merge(a.fv_collisions, b.fv_collisions);
+        return sum.value();
     }
     double feasible_step_impl(const ConstVecRef& dx) const override;
 
