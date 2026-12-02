@@ -310,3 +310,42 @@ def test_broad_phase_lifetime_with_weak_energy_back_reference():
     del barrier
     gc.collect()
     assert broad_ref() is None and energy_ref() is None
+
+
+@pytest.mark.parametrize('side', [False, True])
+def test_plane_change_across_contact_and_below_mapped_coordinate_precision(side):
+    sign = 1 if side else -1
+    offset = np.array([2.**30, 0., 0.])
+    plane = contact.PlanePenaltyEnergy(1, 0, offset[0] + sign, 8., positive_side=side)
+    mapped = energy.AffineMappedEnergy(plane, sp.eye(3, format='csc'), offset)
+    total = energy.AffineMappedEnergy(energy.WeightedSumEnergy([(mapped, .5)]), 2 * sp.eye(3, format='csc'))
+    def at(u):
+        return total.evaluate(np.array([sign*u, 0., 0.]))
+    start, tiny, clear = at(0.), at(2.**-45), at(1.)
+    assert start.value == tiny.value
+    dx = 2.**-44
+    expected = 2 * (dx - 2) * dx
+    assert start.energy_change_to(tiny) == pytest.approx(expected, rel=1e-11, abs=0)
+    assert start.energy_change_to(clear) == -2
+    assert clear.energy_change_to(start) == 2
+
+
+def test_plane_contact_entry_with_small_terminal_gap_after_long_travel():
+    plane = contact.PlanePenaltyEnergy(1, 0, 0., 2.)
+    clear = plane.evaluate(np.array([2.**56, 0., 0.]))
+    inside = plane.evaluate(np.array([-1., 0., 0.]))
+    assert clear.energy_change_to(inside) == 1.
+    assert inside.energy_change_to(clear) == -1.
+
+
+def test_opposing_plate_work_resolves_descent_at_equilibrium():
+    lower = contact.PlanePenaltyEnergy(1, 0, 1., 1.)
+    upper = contact.PlanePenaltyEnergy(1, 0, -1., 1., positive_side=False)
+    model = energy.WeightedSumEnergy([(lower, 1.), (upper, 1.)])
+    h = 2.**-28
+    start = model.evaluate(np.array([h, 0., 0.]))
+    end = model.evaluate(np.zeros(3))
+    # Total potential is 1+u^2. The two plate forces nearly cancel.
+    assert start.value == end.value
+    assert start.energy_change_to(end) == -h*h
+    assert end.energy_change_to(start) == h*h

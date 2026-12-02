@@ -16,6 +16,8 @@ class PlanePenaltyEnergy final : public energy::FixedPatternEnergy {
         return {exact.value(), exact.gradient(), std::move(H)};
     }
 
+    class Evaluation;
+    std::shared_ptr<energy::EnergyEvaluation> make_evaluation(const ConstVecRef& x) const override;
     PlanePenaltyEnergy(const SpMat& pattern, int axis, double height, double stiffness, bool positive_side);
     double eval_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian) const override;
 

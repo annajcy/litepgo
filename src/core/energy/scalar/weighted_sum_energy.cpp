@@ -82,11 +82,12 @@ class WeightedSumEnergy::Evaluation final : public EnergyEvaluation {
     }
 
   private:
-    double compute_energy_change_to(EnergyEvaluation& trial) override {
+    double compute_incremental_change(EnergyEvaluation& trial, const Vec& increment) override {
         auto& end = dynamic_cast<Evaluation&>(trial);
         detail::CompensatedSum delta;
         for (size_t i = 0; i < children_.size(); ++i)
-            delta.add(model_.terms_[i].weight * children_[i]->energy_change_to(*end.children_[i]));
+            delta.add(model_.terms_[i].weight *
+                      detail::EvaluationAccess::change(*children_[i], *end.children_[i], increment));
         return delta.value();
     }
     double feasible_step_impl(const ConstVecRef& dx) const override {

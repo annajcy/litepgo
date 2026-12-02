@@ -1,5 +1,7 @@
 #include "litepgo/contact/plane_penalty_energy.hpp"
 
+#include "litepgo/energy/scalar/detail/compensated_sum.hpp"
+
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -31,6 +33,33 @@ PlanePenaltyEnergy::PlanePenaltyEnergy(const SpMat& pattern, int axis, double he
                                        bool positive_side)
     : FixedPatternEnergy(pattern), axis_(axis), height_(height), stiffness_(stiffness),
       side_(positive_side ? 1.0 : -1.0) {}
+
+class PlanePenaltyEnergy::Evaluation final : public energy::EnergyEvaluation {
+  public:
+    Evaluation(const PlanePenaltyEnergy& plane, const ConstVecRef& x) : EnergyEvaluation(plane, x), plane_(plane) {}
+
+  private:
+    double compute_incremental_change(EnergyEvaluation& trial, const Vec& increment) override {
+        const auto& end = static_cast<const Evaluation&>(trial);
+        energy::detail::CompensatedSum change;
+        for (int i = plane_.axis_; i < num_dofs(); i += 3) {
+            const double a = -plane_.side_ * (x_[i] - plane_.height_);
+            const double dp = -plane_.side_ * increment[i];
+            const double b = -plane_.side_ * (end.x_[i] - plane_.height_);
+            if (a > 0 && b > 0)
+                change.add(0.5 * plane_.stiffness_ * (a + b) * dp);
+            else if (b > 0)
+                change.add(0.5 * plane_.stiffness_ * b * b);
+            else if (a > 0)
+                change.add(-0.5 * plane_.stiffness_ * a * a);
+        }
+        return change.value();
+    }
+    const PlanePenaltyEnergy& plane_;
+};
+std::shared_ptr<energy::EnergyEvaluation> PlanePenaltyEnergy::make_evaluation(const ConstVecRef& x) const {
+    return std::make_shared<Evaluation>(*this, x);
+}
 
 double PlanePenaltyEnergy::eval_values(const ConstVecRef& x, Vec* gradient, SpMat* hessian) const {
     if (gradient)
