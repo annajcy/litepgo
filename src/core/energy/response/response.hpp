@@ -10,6 +10,7 @@ class Response;
 class ResponseEvaluation {
   public:
     virtual ~ResponseEvaluation() = default;
+    // The returned vector and its storage remain valid for the lifetime of this evaluation.
     const Vec& value();
     SpMat jacobian();
     SpMat hessian(const ConstVecRef& weights);

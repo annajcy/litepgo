@@ -19,7 +19,8 @@ void check_matrix(const SpMat& matrix, int rows, int cols) {
 void ResponseEvaluation::save_value(Vec v) {
     if (v.size() != outputs_ || !v.allFinite())
         throw std::logic_error("ResponseEvaluation: invalid value");
-    value_ = std::move(v);
+    if (!value_)
+        value_ = std::move(v);
 }
 const Vec& ResponseEvaluation::value() {
     if (!value_)

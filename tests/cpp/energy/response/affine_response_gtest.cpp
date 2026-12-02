@@ -24,6 +24,14 @@ TEST(AffineResponse, EvaluationBorrowsModel) {
     EXPECT_TRUE(evaluation->value().isApprox(Vec::Ones(3)));
 }
 
+TEST(AffineResponse, JacobianPreservesBorrowedValueStorage) {
+    AffineResponse model(matrix().sparseView());
+    const auto state = model.evaluate(Vec::Ones(3));
+    const auto* data = state->value().data();
+    state->jacobian();
+    EXPECT_EQ(state->value().data(), data);
+}
+
 TEST(AffineResponse, RectangularValuesDerivativesAndZeroHessian) {
     const auto A = matrix();
     const Vec b = Eigen::Vector2d(4, -1), x = Eigen::Vector3d(1, 2, -3);
