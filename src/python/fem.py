@@ -234,6 +234,7 @@ NeoHookean = _native.NeoHookean
 KoiterStVK = _native.KoiterStVK
 
 TriangleMidEdgeRestData = _native.TriangleMidEdgeRestData
+make_triangle_mid_edge_rest_data = _native.make_triangle_mid_edge_rest_data
 TriangleMidEdgeKinematics = _native.TriangleMidEdgeKinematics
 TriangleMidEdgeFormChange = _native.TriangleMidEdgeFormChange
 eval_triangle_mid_edge_kinematics = _native.eval_triangle_mid_edge_kinematics
@@ -320,6 +321,7 @@ __all__ = [
     "PyVolumetricMaterial",
     "PyShellMaterial",
     "TriangleMidEdgeRestData",
+    "make_triangle_mid_edge_rest_data",
     "TriangleMidEdgeKinematics",
     "TriangleMidEdgeFormChange",
     "eval_triangle_mid_edge_kinematics",

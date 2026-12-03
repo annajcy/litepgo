@@ -4,7 +4,9 @@
 #include <Eigen/LU>
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <stdexcept>
+#include <tbb/parallel_for.h>
 #include <utility>
 
 namespace litepgo::fem {
@@ -17,6 +19,27 @@ TriangleMidEdgeRestData::TriangleMidEdgeRestData(Eigen::MatrixXd X, std::array<i
     sqrt_det_a_bar = std::sqrt(a_bar.determinant());
     if (!std::isfinite(sqrt_det_a_bar) || sqrt_det_a_bar <= 0)
         throw std::domain_error("TriangleMidEdgeRestData: unrepresentable reference area");
+}
+
+std::vector<TriangleMidEdgeRestData>
+make_triangle_mid_edge_rest_data(const dof::StencilDofMap& displacement_map, const Eigen::Ref<const Vec>& x,
+                                 const std::vector<std::array<int, 3>>& opposite_rows) {
+    const auto count = static_cast<std::size_t>(displacement_map.num_elements());
+    if (displacement_map.dofs_per_vertex() != 3)
+        throw std::invalid_argument("make_triangle_mid_edge_rest_data: requires 3 DOFs per vertex");
+    if (x.size() != displacement_map.num_dofs() || !x.allFinite())
+        throw std::invalid_argument("make_triangle_mid_edge_rest_data: expected finite global xyz coordinates");
+    if (opposite_rows.size() != count)
+        throw std::invalid_argument("make_triangle_mid_edge_rest_data: opposite_rows count mismatch");
+    std::vector<std::optional<TriangleMidEdgeRestData>> slots(count);
+    tbb::parallel_for(std::size_t{0}, count, [&](std::size_t e) {
+        slots[e].emplace(displacement_map.gather(static_cast<int>(e), x), opposite_rows[e]);
+    });
+    std::vector<TriangleMidEdgeRestData> result;
+    result.reserve(count);
+    for (auto& slot : slots)
+        result.push_back(std::move(*slot));
+    return result;
 }
 
 namespace {

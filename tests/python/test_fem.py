@@ -532,3 +532,42 @@ def test_neo_hookean_mixed_parameter_derivative():
         fem.NeoHookean.eval_d2W_dF_dtheta(F, Fp, np.array([2., 0.]))
     with pytest.raises(ValueError):
         fem.NeoHookean.eval_d2W_dF_dtheta(-np.eye(3), np.eye(3), theta)
+
+
+def test_make_triangle_mid_edge_rest_data_and_shell_energy_from_positions():
+    X = np.array([
+        [0.0, 0.0, 0.0],
+        [2.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [2.0, 2.0, 0.1],
+        [-1.0, 0.0, -0.1],
+        [0.0, -2.0, 0.2],
+    ])
+    faces = np.array([[0, 1, 2], [2, 1, 3], [0, 2, 4], [1, 0, 5]], dtype=np.int32)
+    topology = mesh.TriangleTopology(len(X), faces)
+    stencils = mesh.make_triangle_mid_edge_stencils(topology)
+    mapping = dof.StencilDofMap(len(X), stencils.vertices, 3)
+
+    rest_loop = [
+        fem.TriangleMidEdgeRestData(mapping.gather(i, X.ravel()), stencils.opposite[i])
+        for i in range(mapping.num_elements)
+    ]
+    rest_batch = fem.make_triangle_mid_edge_rest_data(mapping, X.ravel(), stencils.opposite)
+    assert len(rest_batch) == len(rest_loop)
+    for a, b in zip(rest_batch, rest_loop):
+        np.testing.assert_allclose(a.X_local, b.X_local, atol=0.0)
+        np.testing.assert_allclose(a.a_bar, b.a_bar, atol=1e-15)
+        np.testing.assert_allclose(a.b_bar, b.b_bar, atol=1e-15)
+        assert a.sqrt_det_a_bar == pytest.approx(b.sqrt_det_a_bar, rel=1e-15)
+
+    mat = fem.PointwiseShellAdapter[fem.KoiterStVK]()
+    t = [0.06] * len(faces)
+    theta = [np.array([2.0, 3.0])] * len(faces)
+    fp = [np.eye(3)] * len(faces)
+    e_loop = fem.ShellFemEnergy(mat, mapping, rest_loop, t, theta, fp)
+    e_pos = fem.ShellFemEnergy(mat, mapping, X.ravel(), stencils.opposite, t, theta, fp)
+    u = 0.02 * np.sin(np.arange(X.size))
+    ev_loop = e_loop.evaluate(u)
+    ev_pos = e_pos.evaluate(u)
+    assert ev_pos.value == pytest.approx(ev_loop.value, rel=1e-14)
+    np.testing.assert_allclose(ev_pos.gradient(), ev_loop.gradient(), rtol=1e-14, atol=1e-14)

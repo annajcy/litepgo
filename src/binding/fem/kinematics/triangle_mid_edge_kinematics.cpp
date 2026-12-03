@@ -1,9 +1,11 @@
 #include "litepgo/fem/kinematics/triangle_mid_edge_kinematics.hpp"
 #include "bindings.hpp"
 #include <array>
+#include <vector>
 
 #include <nanobind/eigen/dense.h>
 #include <nanobind/stl/array.h>
+#include <nanobind/stl/vector.h>
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -18,6 +20,10 @@ void bind_triangle_mid_edge_kinematics(nb::module_& m) {
         .def_ro("a_bar", &TriangleMidEdgeRestData::a_bar)
         .def_ro("b_bar", &TriangleMidEdgeRestData::b_bar)
         .def_ro("sqrt_det_a_bar", &TriangleMidEdgeRestData::sqrt_det_a_bar);
+
+    m.def("make_triangle_mid_edge_rest_data", &make_triangle_mid_edge_rest_data, "displacement_map"_a, "x"_a,
+          "opposite_rows"_a,
+          "Build TriangleMidEdgeRestData for every stencil face in parallel from flat xyz coordinates.");
 
     nb::class_<TriangleMidEdgeKinematics>(m, "TriangleMidEdgeKinematics")
         .def_ro("a", &TriangleMidEdgeKinematics::a, "First fundamental form.")

@@ -1,7 +1,11 @@
 #pragma once
 
+#include "litepgo/common/types.hpp"
+#include "litepgo/dof/stencil_dof_map.hpp"
+
 #include <Eigen/Core>
 #include <array>
+#include <vector>
 
 namespace litepgo::fem {
 
@@ -15,6 +19,11 @@ struct TriangleMidEdgeRestData {
     Eigen::Matrix2d b_bar;
     double sqrt_det_a_bar;
 };
+
+// Build TriangleMidEdgeRestData for every stencil face in parallel from flat xyz coordinates x.
+std::vector<TriangleMidEdgeRestData>
+make_triangle_mid_edge_rest_data(const dof::StencilDofMap& displacement_map, const Eigen::Ref<const Vec>& x,
+                                 const std::vector<std::array<int, 3>>& opposite_rows);
 
 struct TriangleMidEdgeKinematics {
     Eigen::Matrix2d a;

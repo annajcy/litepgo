@@ -38,8 +38,8 @@ class ShellFemEnergy final : public energy::MeshEnergy {
             throw std::invalid_argument("ShellFemEnergy: incompatible map or face counts");
         if (Fp.size() != count)
             throw std::invalid_argument("ShellFemEnergy: require one Fp per face");
-        for (int e = 0; e < displacement_map.num_elements(); ++e) {
-            const auto index = static_cast<std::size_t>(e);
+        tbb::parallel_for(std::size_t{0}, count, [&](std::size_t index) {
+            const int e = static_cast<int>(index);
             auto& rest = rest_data_[index];
             if (displacement_map.vertex_indices(e).size() != static_cast<std::size_t>(rest.X_local.rows()) ||
                 !std::isfinite(rest.sqrt_det_a_bar) || rest.sqrt_det_a_bar <= 0)
@@ -48,13 +48,21 @@ class ShellFemEnergy final : public energy::MeshEnergy {
             // Preserve original positions and area: only the natural metric and curvature change.
             rest.a_bar = natural.a;
             rest.b_bar = natural.b;
-        }
+        });
 
         std::vector<int> ids(count);
         for (std::size_t e = 0; e < count; ++e)
             ids[e] = static_cast<int>(e);
         validate(ids, energy::BatchMatrix::Zero(static_cast<Eigen::Index>(count), 0));
     }
+
+    ShellFemEnergy(std::shared_ptr<const ShellBatchMaterial> material, const dof::StencilDofMap& displacement_map,
+                   const Eigen::Ref<const Vec>& rest_positions, const std::vector<std::array<int, 3>>& opposite_rows,
+                   std::vector<double> thickness, std::vector<Eigen::VectorXd> theta,
+                   const std::vector<Eigen::Matrix3d>& Fp, int batch_size = 256)
+        : ShellFemEnergy(std::move(material), displacement_map,
+                         make_triangle_mid_edge_rest_data(displacement_map, rest_positions, opposite_rows),
+                         std::move(thickness), std::move(theta), Fp, batch_size) {}
 
   private:
     bool supports_energy_change_batch() const override {
