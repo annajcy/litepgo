@@ -571,3 +571,62 @@ def test_make_triangle_mid_edge_rest_data_and_shell_energy_from_positions():
     ev_pos = e_pos.evaluate(u)
     assert ev_pos.value == pytest.approx(ev_loop.value, rel=1e-14)
     np.testing.assert_allclose(ev_pos.gradient(), ev_loop.gradient(), rtol=1e-14, atol=1e-14)
+
+
+def test_assemble_shell_rest_force_jacobian_and_batch_linalg():
+    from litepgo import linalg
+
+    X = np.array([
+        [0.0, 0.0, 0.0],
+        [2.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [2.0, 2.0, 0.1],
+        [-1.0, 0.0, -0.1],
+        [0.0, -2.0, 0.2],
+    ])
+    faces = np.array([[0, 1, 2], [2, 1, 3], [0, 2, 4], [1, 0, 5]], dtype=np.int32)
+    topology = mesh.TriangleTopology(len(X), faces)
+    stencils = mesh.make_triangle_mid_edge_stencils(topology)
+    mapping = dof.StencilDofMap(len(X), stencils.vertices, 3)
+
+    mat = fem.PointwiseShellAdapter[fem.KoiterStVK]()
+    t = [0.06] * len(faces)
+    theta = [np.array([2.0, 3.0])] * len(faces)
+    fp = [np.eye(3)] * len(faces)
+
+    rng = np.random.default_rng(7)
+    x_rest = X.ravel() + 0.03 * rng.standard_normal(X.size)
+    x_curr = x_rest + 0.04 * rng.standard_normal(X.size)
+
+    C = fem.assemble_shell_rest_force_jacobian(
+        mat, mapping, x_rest, x_curr, stencils.opposite, t, theta, batch_size=2
+    )
+    assert C.shape == (X.size, X.size)
+
+    direction = rng.standard_normal(X.size)
+    direction /= np.linalg.norm(direction)
+    eps = 1e-6
+
+    def force_at_rest(xr):
+        e = fem.ShellFemEnergy(mat, mapping, xr, stencils.opposite, t, theta, fp)
+        return e.evaluate(x_curr - xr).gradient()
+
+    fd = (force_at_rest(x_rest + eps * direction) - force_at_rest(x_rest - eps * direction)) / (2.0 * eps)
+    np.testing.assert_allclose(C @ direction, fd, rtol=1e-6, atol=1e-8)
+
+    # Test parallel spmm and SparseSolver.solve_batch on C- and F-order matrices.
+    B_c = rng.standard_normal((X.size, 5))
+    B_f = np.asfortranarray(B_c)
+    expected = C @ B_c
+    np.testing.assert_allclose(linalg.spmm(C, B_c), expected, rtol=1e-13, atol=1e-13)
+    np.testing.assert_allclose(linalg.spmm(C, B_f), expected, rtol=1e-13, atol=1e-13)
+
+    A_spd = (C.T @ C).tocsc() + 10.0 * np.eye(X.size)
+    from scipy.sparse import csc_matrix
+    A_csc = csc_matrix(A_spd)
+    for solver_cls in [linalg.AutoSparseSolver, linalg.EigenLDLT, linalg.EigenSparseLU]:
+        solver = solver_cls()
+        assert solver.compute(A_csc)
+        sol_cols = np.column_stack([solver.solve(B_c[:, j]) for j in range(B_c.shape[1])])
+        np.testing.assert_allclose(solver.solve_batch(B_c), sol_cols, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(solver.solve_batch(B_f), sol_cols, rtol=1e-12, atol=1e-12)

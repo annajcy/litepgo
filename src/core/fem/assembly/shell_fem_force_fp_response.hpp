@@ -9,6 +9,7 @@
 #include "litepgo/fem/assembly/detail/shell_fp_force.hpp"
 #include "litepgo/fem/material/shell/shell_material_batch.hpp"
 #include <concepts>
+#include <tbb/parallel_for.h>
 #include <vector>
 
 namespace litepgo::fem {
@@ -40,14 +41,17 @@ class ShellFemForceFpResponse final : public energy::MeshResponse {
             !displacement.allFinite() || rest_data.size() != count || thickness.size() != count ||
             theta.size() != count)
             throw std::invalid_argument("ShellFemForceFpResponse: incompatible maps or fixed inputs");
-        faces_.reserve(count);
-        for (int e = 0; e < displacement_map.num_elements(); ++e) {
-            if (displacement_map.vertex_indices(e).size() != static_cast<std::size_t>(rest_data[e].X_local.rows()))
+        faces_.resize(count);
+        tbb::parallel_for(std::size_t{0}, count, [&](std::size_t index) {
+            const int e = static_cast<int>(index);
+            if (displacement_map.vertex_indices(e).size() != static_cast<std::size_t>(rest_data[index].X_local.rows()))
                 throw std::invalid_argument("ShellFemForceFpResponse: incompatible reference stencil");
-            if (theta[e].size() != material_->num_parameters())
+            if (theta[index].size() != material_->num_parameters())
                 throw std::invalid_argument("ShellFemForceFpResponse: invalid material parameter count");
-            faces_.emplace_back(rest_data[e], displacement_map.gather(e, displacement), thickness[e], theta[e]);
-        }
+            faces_[index] =
+                detail::ShellFpForceData(rest_data[index], displacement_map.gather(e, displacement), thickness[index],
+                                         theta[index]);
+        });
     }
 
   private:

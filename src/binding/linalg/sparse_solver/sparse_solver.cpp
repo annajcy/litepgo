@@ -3,6 +3,8 @@
 #include "detail/sparse_matrix.hpp"
 
 #include <nanobind/eigen/dense.h>
+#include <stdexcept>
+#include <tbb/parallel_for.h>
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -29,6 +31,47 @@ void bind_sparse_solver(nb::module_& m) {
              nb::call_guard<nb::gil_scoped_release>(), "Solve with the last successful factorization.")
         .def("solve", nb::overload_cast<const ConstVecRef&, VecRef>(&SparseSolver::solve, nb::const_), "rhs"_a,
              "x"_a.noconvert(), nb::call_guard<nb::gil_scoped_release>(),
-             "Solve into x, a contiguous writable float64 array.");
+             "Solve into x, a contiguous writable float64 array.")
+        .def(
+            "solve_batch",
+            [](const SparseSolver& solver, const Eigen::Ref<const Eigen::MatrixXd>& rhs) {
+                return solver.solve_batch(rhs);
+            },
+            "rhs"_a, nb::call_guard<nb::gil_scoped_release>(),
+            "Solve multiple right-hand sides (column-major zero-copy path) with the last successful factorization.")
+        .def(
+            "solve_batch",
+            [](const SparseSolver& solver, const Eigen::MatrixXd& rhs) { return solver.solve_batch(rhs); },
+            "rhs"_a, nb::call_guard<nb::gil_scoped_release>(),
+            "Solve multiple right-hand sides with the last successful factorization.");
+
+    m.def(
+        "spmm",
+        [](const SparseArgument& A, const Eigen::Ref<const Eigen::MatrixXd>& B) {
+            if (A.matrix.cols() != B.rows()) {
+                throw std::invalid_argument("spmm: incompatible matrix dimensions");
+            }
+            Eigen::MatrixXd C(A.matrix.rows(), B.cols());
+            tbb::parallel_for(Eigen::Index{0}, B.cols(), [&](Eigen::Index col) {
+                C.col(col).noalias() = A.matrix * B.col(col);
+            });
+            return C;
+        },
+        "A"_a, "B"_a, nb::call_guard<nb::gil_scoped_release>(),
+        "Parallel sparse-matrix by dense-matrix product A @ B (column-major zero-copy path).")
+        .def(
+            "spmm",
+            [](const SparseArgument& A, const Eigen::MatrixXd& B) {
+                if (A.matrix.cols() != B.rows()) {
+                    throw std::invalid_argument("spmm: incompatible matrix dimensions");
+                }
+                Eigen::MatrixXd C(A.matrix.rows(), B.cols());
+                tbb::parallel_for(Eigen::Index{0}, B.cols(), [&](Eigen::Index col) {
+                    C.col(col).noalias() = A.matrix * B.col(col);
+                });
+                return C;
+            },
+            "A"_a, "B"_a, nb::call_guard<nb::gil_scoped_release>(),
+            "Parallel sparse-matrix by dense-matrix product A @ B returning a column-major array.");
 }
 } // namespace litepgo::linalg::binding

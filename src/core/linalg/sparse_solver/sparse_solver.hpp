@@ -47,6 +47,8 @@ class SparseSolver {
     // backend fails.
     void solve(const ConstVecRef& rhs, VecRef x) const;
     Vec solve(const ConstVecRef& rhs) const;
+    void solve_batch(const Eigen::Ref<const Eigen::MatrixXd>& rhs, Eigen::Ref<Eigen::MatrixXd> x) const;
+    Eigen::MatrixXd solve_batch(const Eigen::Ref<const Eigen::MatrixXd>& rhs) const;
 
   protected:
     SparseSolver() = default;
@@ -57,6 +59,8 @@ class SparseSolver {
     virtual bool analyze_pattern(const SpMat& A) = 0;
     virtual bool factor_values(const SpMat& A) = 0;
     virtual void solve_factored(const ConstVecRef& rhs, VecRef x) const = 0;
+    virtual void solve_factored_matrix(const Eigen::Ref<const Eigen::MatrixXd>& rhs,
+                                       Eigen::Ref<Eigen::MatrixXd> x) const;
 
     bool matches_analyzed_pattern(const SpMat& A) const;
     void forget_analysis();

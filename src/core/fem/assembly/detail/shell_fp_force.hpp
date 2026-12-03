@@ -9,7 +9,8 @@ namespace detail {
 struct ShellFpForceData {
     ShellForceData current;
     Eigen::MatrixXd reference, dy_dFp;
-    std::array<int, 3> opposite;
+    std::array<int, 3> opposite{};
+    ShellFpForceData() = default;
     ShellFpForceData(const TriangleMidEdgeRestData& rest, const Eigen::MatrixXd& u, double thickness,
                      Eigen::VectorXd theta)
         : current(rest, u, thickness), opposite(rest.opposite) {

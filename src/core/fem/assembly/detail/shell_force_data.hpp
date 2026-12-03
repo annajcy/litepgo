@@ -10,7 +10,8 @@ namespace litepgo::fem::detail {
 struct ShellForceData {
     ShellMaterialInputs inputs;
     Eigen::MatrixXd dab_du;
-    double area;
+    double area = 0.0;
+    ShellForceData() = default;
     ShellForceData(const TriangleMidEdgeRestData& rest, const Eigen::MatrixXd& u, double thickness) {
         if (rest.X_local.rows() < 3 || rest.X_local.rows() > 6 || rest.X_local.cols() != 3 ||
             !rest.X_local.allFinite() || u.rows() != rest.X_local.rows() || u.cols() != 3 || !u.allFinite() ||

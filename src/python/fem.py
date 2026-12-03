@@ -253,6 +253,7 @@ VolumetricFemForceMaterialResponse = _templates["VolumetricFemForceMaterialRespo
 ShellFemEnergy = _native.ShellFemEnergy
 ShellFemForceMaterialResponse = _native.ShellFemForceMaterialResponse
 ShellFemForceFpResponse = _native.ShellFemForceFpResponse
+assemble_shell_rest_force_jacobian = _native.assemble_shell_rest_force_jacobian
 
 def assemble_shell_mass_matrix(mesh, *, thickness, density):
     """Return the consistent CSC mass matrix for a P1 triangle midsurface.
@@ -338,6 +339,7 @@ __all__ = [
     "ShellFemEnergy",
     "ShellFemForceMaterialResponse",
     "ShellFemForceFpResponse",
+    "assemble_shell_rest_force_jacobian",
 ]
 
 LogDiagonalFpResponse = _native.LogDiagonalFpResponse

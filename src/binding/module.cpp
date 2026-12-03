@@ -98,6 +98,7 @@ NB_MODULE(_core, m) {
     litepgo::fem::binding::bind_fem_shell_fem_energy(fem);
     litepgo::fem::binding::bind_fem_shell_fem_force_material_response(fem);
     litepgo::fem::binding::bind_fem_shell_fem_force_fp_response(fem);
+    litepgo::fem::binding::bind_fem_shell_rest_force_jacobian(fem);
 
     nb::module_ solver = m.def_submodule("solver");
     solver.doc() = "Nonlinear solvers (src/core/solver)";

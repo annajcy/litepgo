@@ -91,6 +91,7 @@ void bind_fem_volumetric_fem_force_fp_response(nanobind::module_& m);
 void bind_fem_shell_fem_energy(nanobind::module_& m);
 void bind_fem_shell_fem_force_material_response(nanobind::module_& m);
 void bind_fem_shell_fem_force_fp_response(nanobind::module_& m);
+void bind_fem_shell_rest_force_jacobian(nanobind::module_& m);
 } // namespace litepgo::fem::binding
 
 namespace litepgo::solver::binding {

@@ -85,6 +85,39 @@ Vec SparseSolver::solve(const ConstVecRef& rhs) const {
     return x;
 }
 
+void SparseSolver::solve_batch(const Eigen::Ref<const Eigen::MatrixXd>& rhs, Eigen::Ref<Eigen::MatrixXd> x) const {
+    ::litepgo::detail::BusyScope scope(busy_, "SparseSolver");
+    if (!factored_) {
+        throw std::logic_error("SparseSolver::solve_batch requires a successful factorize()");
+    }
+    const auto size = static_cast<Eigen::Index>(outer_indices_.size()) - 1;
+    if (rhs.rows() != size || x.rows() != size || rhs.cols() != x.cols()) {
+        throw std::invalid_argument("SparseSolver::solve_batch matrix dimensions must match the factorized matrix");
+    }
+    if (rhs.cols() == 0) {
+        return;
+    }
+    const Eigen::Index rhs_span = rhs.cols() == 1 ? rhs.rows() : (rhs.cols() - 1) * rhs.outerStride() + rhs.rows();
+    const Eigen::Index x_span = x.cols() == 1 ? x.rows() : (x.cols() - 1) * x.outerStride() + x.rows();
+    if (::litepgo::detail::overlaps(rhs.data(), rhs_span, x.data(), x_span)) {
+        throw std::invalid_argument("SparseSolver::solve_batch requires rhs and x not to overlap");
+    }
+    solve_factored_matrix(rhs, x);
+}
+
+Eigen::MatrixXd SparseSolver::solve_batch(const Eigen::Ref<const Eigen::MatrixXd>& rhs) const {
+    Eigen::MatrixXd x(rhs.rows(), rhs.cols());
+    solve_batch(rhs, x);
+    return x;
+}
+
+void SparseSolver::solve_factored_matrix(const Eigen::Ref<const Eigen::MatrixXd>& rhs,
+                                         Eigen::Ref<Eigen::MatrixXd> x) const {
+    for (Eigen::Index col = 0; col < rhs.cols(); ++col) {
+        solve_factored(rhs.col(col), x.col(col));
+    }
+}
+
 bool SparseSolver::matches_analyzed_pattern(const SpMat& A) const {
     return A.isCompressed() && A.rows() == static_cast<Eigen::Index>(outer_indices_.size()) - 1 &&
            outer_indices_.size() == static_cast<size_t>(A.outerSize() + 1) &&

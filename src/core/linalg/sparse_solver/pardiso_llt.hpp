@@ -18,6 +18,8 @@ class PardisoLLT final : public SparseSolver {
     bool analyze_pattern(const SpMat& A) override;
     bool factor_values(const SpMat& A) override;
     void solve_factored(const ConstVecRef& rhs, VecRef x) const override;
+    void solve_factored_matrix(const Eigen::Ref<const Eigen::MatrixXd>& rhs,
+                               Eigen::Ref<Eigen::MatrixXd> x) const override;
 
     // Keeps <Eigen/PardisoSupport>, and with it the MKL headers, out of every
     // file that includes this one.

@@ -33,4 +33,18 @@ void AccelerateLLT::solve_factored(const ConstVecRef& rhs, VecRef x) const {
     }
 }
 
+void AccelerateLLT::solve_factored_matrix(const Eigen::Ref<const Eigen::MatrixXd>& rhs,
+                                          Eigen::Ref<Eigen::MatrixXd> x) const {
+    if (rhs.outerStride() == rhs.rows()) {
+        Eigen::Map<const Eigen::MatrixXd> b(rhs.data(), rhs.rows(), rhs.cols());
+        x = impl_->solver.solve(b);
+    } else {
+        Eigen::MatrixXd b(rhs);
+        x = impl_->solver.solve(b);
+    }
+    if (impl_->solver.info() != Eigen::Success) {
+        throw std::runtime_error("AccelerateLLT solve failed");
+    }
+}
+
 } // namespace litepgo::linalg
