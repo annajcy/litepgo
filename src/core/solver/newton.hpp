@@ -106,6 +106,8 @@ struct NewtonResult {
     double scaled_direction_norm = std::numeric_limits<double>::quiet_NaN();
     double linear_backward_error = std::numeric_limits<double>::quiet_NaN();
     int precision_stagnation_steps = 0;
+    // Optional converged evaluation populated only when explicitly requested by bindings.
+    std::shared_ptr<energy::EnergyEvaluation> evaluation;
 };
 
 // Minimizes energy over the free DOFs of fixed, starting from x0. Fixed DOFs keep

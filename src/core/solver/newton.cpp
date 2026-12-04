@@ -63,10 +63,10 @@ class LinearSystem {
         return matrix_ && matrix_->has_pattern(hessian);
     }
 
-    // Rebuilds the free block and the analysis for a new Hessian pattern.
+    // Rebuilds the free block and reuses the solver's symbolic analysis when its pattern already matches.
     void rebuild(const SpMat& hessian) {
         matrix_.emplace(fixed_, hessian);
-        if (!solver_.analyze(matrix_->matrix())) {
+        if (!solver_.has_analyzed_pattern(matrix_->matrix()) && !solver_.analyze(matrix_->matrix())) {
             throw std::runtime_error("newton_solve: the sparse solver could not analyze the Hessian pattern");
         }
     }

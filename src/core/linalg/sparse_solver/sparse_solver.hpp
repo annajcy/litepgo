@@ -33,6 +33,9 @@ class SparseSolver {
     // the backend cannot analyze it. Invalid input throws std::invalid_argument.
     bool analyze(const SpMat& A);
 
+    // Whether A has the exact sparsity pattern of the last successful analyze().
+    bool has_analyzed_pattern(const SpMat& A) const;
+
     // Numeric factorization. A must have exactly the pattern of the last successful
     // analyze(), or std::invalid_argument is thrown; without one, std::logic_error.
     // Returns false on numerical failure, which keeps the analysis, so the caller can

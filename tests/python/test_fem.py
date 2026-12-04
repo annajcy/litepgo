@@ -630,3 +630,25 @@ def test_assemble_shell_rest_force_jacobian_and_batch_linalg():
         sol_cols = np.column_stack([solver.solve(B_c[:, j]) for j in range(B_c.shape[1])])
         np.testing.assert_allclose(solver.solve_batch(B_c), sol_cols, rtol=1e-12, atol=1e-12)
         np.testing.assert_allclose(solver.solve_batch(B_f), sol_cols, rtol=1e-12, atol=1e-12)
+
+
+def test_newton_solve_reuses_analysis_and_returns_evaluation():
+    from scipy.sparse import csc_matrix
+    from litepgo import energy, linalg, solver
+
+    A = csc_matrix(np.diag([4.0, 2.0, 5.0, 3.0]))
+    red = dof.DofReduction(4, [0])
+    opts = solver.NewtonOptions(max_iterations=10, project_hessian=False)
+    conv = solver.AbsoluteConvergence(1e-12)
+    lin = linalg.AutoSparseSolver()
+
+    for b in (np.array([0.0, -1.0, 2.0, -3.0]), np.array([0.0, 4.0, -5.0, 6.0])):
+        pot = energy.QuadraticEnergy(A, b)
+        res = solver.newton_solve(
+            pot, red, np.zeros(4), opts, solver=lin, convergence=conv, return_evaluation=True
+        )
+        assert res.status == solver.NewtonStatus.Converged
+        assert res.evaluation is not None
+        np.testing.assert_allclose(res.x[1:], -b[1:] / np.array([2.0, 5.0, 3.0]), atol=1e-12)
+        np.testing.assert_allclose(res.evaluation.gradient()[1:], 0.0, atol=1e-11)
+        np.testing.assert_allclose(res.evaluation.hessian().toarray(), A.toarray(), atol=1e-14)

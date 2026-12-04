@@ -40,6 +40,10 @@ bool SparseSolver::analyze(const SpMat& A) {
     return true;
 }
 
+bool SparseSolver::has_analyzed_pattern(const SpMat& A) const {
+    return analyzed_ && matches_analyzed_pattern(A);
+}
+
 bool SparseSolver::factorize(const SpMat& A) {
     ::litepgo::detail::BusyScope scope(busy_, "SparseSolver");
     if (!analyzed_) {

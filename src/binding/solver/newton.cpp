@@ -116,7 +116,8 @@ void bind_newton(nb::module_& m) {
         .def_ro("iterations", &NewtonResult::iterations)
         .def_ro("scaled_direction_norm", &NewtonResult::scaled_direction_norm)
         .def_ro("linear_backward_error", &NewtonResult::linear_backward_error)
-        .def_ro("precision_stagnation_steps", &NewtonResult::precision_stagnation_steps);
+        .def_ro("precision_stagnation_steps", &NewtonResult::precision_stagnation_steps)
+        .def_ro("evaluation", &NewtonResult::evaluation, nb::keep_alive<0, 1>());
 
     // Mirrors the C++ signature; solver defaults to AutoSparseSolver(). The solve runs
     // without the GIL; the Python callback takes it back per call. It receives each
@@ -125,7 +126,7 @@ void bind_newton(nb::module_& m) {
         "newton_solve",
         [](energy::Energy& energy, const dof::DofReduction& fixed, const ConstVecRef& x0, const NewtonOptions& options,
            linalg::SparseSolver* solver, std::optional<std::function<void(NewtonStep)>> on_iteration,
-           nb::object convergence) {
+           nb::object convergence, bool return_evaluation) {
             const auto check = convergence_check(convergence);
             std::function<void(const NewtonStep&)> callback;
             if (on_iteration) {
@@ -134,15 +135,25 @@ void bind_newton(nb::module_& m) {
                     (*on_iteration)(step);
                 };
             }
-            nb::gil_scoped_release release;
-            if (solver != nullptr) {
-                return newton_solve(energy, fixed, x0, options, *solver, check, callback);
+            std::shared_ptr<energy::EnergyEvaluation> converged_eval;
+            auto* eval_out = return_evaluation ? &converged_eval : nullptr;
+            NewtonResult result;
+            {
+                nb::gil_scoped_release release;
+                if (solver != nullptr) {
+                    result = newton_solve(energy, fixed, x0, options, *solver, check, callback, eval_out);
+                } else {
+                    linalg::AutoSparseSolver default_solver;
+                    result = newton_solve(energy, fixed, x0, options, default_solver, check, callback, eval_out);
+                }
             }
-            linalg::AutoSparseSolver default_solver;
-            return newton_solve(energy, fixed, x0, options, default_solver, check, callback);
+            if (return_evaluation) {
+                result.evaluation = std::move(converged_eval);
+            }
+            return result;
         },
         "energy"_a, "fixed"_a, "x0"_a, "options"_a, "solver"_a = nb::none(), "on_iteration"_a = nb::none(),
-        nb::kw_only(), "convergence"_a,
+        nb::kw_only(), "convergence"_a, "return_evaluation"_a = false, nb::keep_alive<0, 1>(),
         "Minimize energy from x0 with Newton's method; fixed DOFs keep their x0 values. Pass "
         "AutoIndefiniteSparseSolver() with project_hessian=False.");
 }
