@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <stdexcept>
+#include <tbb/enumerable_thread_specific.h>
 #include <tbb/parallel_for.h>
 #include <vector>
 
@@ -138,6 +139,107 @@ inline SpMat assemble_shell_rest_force_jacobian(std::shared_ptr<const ShellBatch
     C.setFromTriplets(triplets.begin(), triplets.end());
     C.makeCompressed();
     return C;
+}
+
+// Assemble g_rest = d(E_shell) / d(x_rest) at fixed current positions x_current.
+// Each face contributes Gr^T (area * dW_dabarbbar + W * darea_dabarbbar).
+inline Vec assemble_shell_rest_energy_gradient(std::shared_ptr<const ShellBatchMaterial> material,
+                                               const dof::StencilDofMap& displacement_map,
+                                               const Eigen::Ref<const Vec>& rest_positions,
+                                               const Eigen::Ref<const Vec>& current_positions,
+                                               const std::vector<std::array<int, 3>>& opposite_rows,
+                                               const std::vector<double>& thickness,
+                                               const std::vector<Vec>& theta,
+                                               int batch_size = 256) {
+    if (!material || material->num_parameters() < 0)
+        throw std::invalid_argument("assemble_shell_rest_energy_gradient: invalid material");
+    if (batch_size <= 0)
+        throw std::invalid_argument("assemble_shell_rest_energy_gradient: batch_size must be positive");
+    const auto count = static_cast<std::size_t>(displacement_map.num_elements());
+    const int num_dofs = displacement_map.num_dofs();
+    if (displacement_map.dofs_per_vertex() != 3 || rest_positions.size() != num_dofs ||
+        current_positions.size() != num_dofs || !rest_positions.allFinite() || !current_positions.allFinite() ||
+        opposite_rows.size() != count || thickness.size() != count || theta.size() != count)
+        throw std::invalid_argument("assemble_shell_rest_energy_gradient: incompatible map or face inputs");
+
+    const int num_params = material->num_parameters();
+    std::map<int, std::vector<int>> groups;
+    for (int e = 0; e < displacement_map.num_elements(); ++e) {
+        const auto idx = static_cast<std::size_t>(e);
+        if (!std::isfinite(thickness[idx]) || thickness[idx] <= 0.0)
+            throw std::invalid_argument("assemble_shell_rest_energy_gradient: thickness must be positive and finite");
+        if (theta[idx].size() != num_params || !theta[idx].allFinite())
+            throw std::invalid_argument("assemble_shell_rest_energy_gradient: invalid material parameters");
+        groups[static_cast<int>(displacement_map.dof_indices(e).size())].push_back(e);
+    }
+
+    std::vector<std::vector<int>> chunks;
+    for (const auto& [ndof, ids] : groups) {
+        (void)ndof;
+        for (std::size_t begin = 0; begin < ids.size(); begin += static_cast<std::size_t>(batch_size)) {
+            const auto end = std::min(ids.size(), begin + static_cast<std::size_t>(batch_size));
+            chunks.emplace_back(ids.begin() + static_cast<std::ptrdiff_t>(begin),
+                                ids.begin() + static_cast<std::ptrdiff_t>(end));
+        }
+    }
+
+    tbb::enumerable_thread_specific<Vec> tls_grad([num_dofs]() { return Vec::Zero(num_dofs); });
+    tbb::parallel_for(std::size_t{0}, chunks.size(), [&](std::size_t c_idx) {
+        const auto& ids = chunks[c_idx];
+        const Eigen::Index cnt = static_cast<Eigen::Index>(ids.size());
+        ShellMaterialBatch batch = detail::make_shell_batch(cnt, num_params);
+        std::vector<Eigen::MatrixXd> Gr(static_cast<std::size_t>(cnt));
+
+        for (Eigen::Index b = 0; b < cnt; ++b) {
+            const int e = ids[static_cast<std::size_t>(b)];
+            const auto idx = static_cast<std::size_t>(e);
+            const auto rest_kin = eval_triangle_mid_edge_kinematics(
+                displacement_map.gather(e, rest_positions), opposite_rows[idx], &Gr[static_cast<std::size_t>(b)]);
+            const auto curr_kin = eval_triangle_mid_edge_kinematics(
+                displacement_map.gather(e, current_positions), opposite_rows[idx]);
+            batch.ab.col(b) = pack_shell_forms(curr_kin.a, curr_kin.b);
+            batch.ab_bar.col(b) = pack_shell_forms(rest_kin.a, rest_kin.b);
+            batch.thickness[b] = thickness[idx];
+            batch.theta.col(b) = theta[idx];
+        }
+
+        Vec W;
+        Eigen::Matrix<double, 6, Eigen::Dynamic> dW_dabarbbar;
+        ShellMaterialBatchOutputs out{&W, nullptr, nullptr, nullptr, nullptr, &dW_dabarbbar};
+        material->eval(batch, out);
+        detail::check_shell_batch_outputs(out, cnt, num_params);
+
+        Vec& local = tls_grad.local();
+        for (Eigen::Index b = 0; b < cnt; ++b) {
+            const int e = ids[static_cast<std::size_t>(b)];
+            const double a11 = batch.ab_bar(0, b);
+            const double a12 = batch.ab_bar(1, b);
+            const double a22 = batch.ab_bar(2, b);
+            const double det_a = a11 * a22 - a12 * a12;
+            if (!std::isfinite(det_a) || det_a <= 0.0)
+                throw std::domain_error("assemble_shell_rest_energy_gradient: degenerate rest metric");
+            const double area = 0.5 * std::sqrt(det_a);
+            Eigen::Matrix<double, 6, 1> darea = Eigen::Matrix<double, 6, 1>::Zero();
+            const double inv_8area = 1.0 / (8.0 * area);
+            darea[0] = a22 * inv_8area;
+            darea[1] = -2.0 * a12 * inv_8area;
+            darea[2] = a11 * inv_8area;
+
+            const Eigen::Matrix<double, 6, 1> form_grad = area * dW_dabarbbar.col(b) + W[b] * darea;
+            const Vec elem_grad = Gr[static_cast<std::size_t>(b)].transpose() * form_grad;
+            if (!elem_grad.allFinite())
+                throw std::domain_error("assemble_shell_rest_energy_gradient: non-finite element gradient");
+
+            const auto dofs = displacement_map.dof_indices(e);
+            for (Eigen::Index row = 0; row < elem_grad.size(); ++row)
+                local[dofs[static_cast<std::size_t>(row)]] += elem_grad[row];
+        }
+    });
+
+    Vec grad = Vec::Zero(num_dofs);
+    for (const auto& local : tls_grad)
+        grad += local;
+    return grad;
 }
 
 } // namespace litepgo::fem

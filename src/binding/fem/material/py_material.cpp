@@ -250,6 +250,8 @@ void PyShellMaterial::eval(const ShellMaterialBatch& in, ShellMaterialBatchOutpu
         names.push_back("d2W_dab_dtheta");
     if (out.d2W_dab_dabarbbar)
         names.push_back("d2W_dab_dabarbbar");
+    if (out.dW_dabarbbar)
+        names.push_back("dW_dabarbbar");
     const nb::object result =
         call_eval(instance, nb::make_tuple(rows(in.ab), rows(in.ab_bar), vector(in.thickness), rows(in.theta)), names);
     if (out.W)
@@ -262,6 +264,8 @@ void PyShellMaterial::eval(const ShellMaterialBatch& in, ShellMaterialBatchOutpu
         read_matrices(instance, result, "d2W_dab_dtheta", {count, 6, k}, 6, num_parameters_, *out.d2W_dab_dtheta);
     if (out.d2W_dab_dabarbbar)
         read_matrices(instance, result, "d2W_dab_dabarbbar", {count, 6, 6}, 6, 6, *out.d2W_dab_dabarbbar);
+    if (out.dW_dabarbbar)
+        read_matrices(instance, result, "dW_dabarbbar", {count, 6}, 6, 1, *out.dW_dabarbbar);
 }
 
 Vec PyShellMaterial::eval_energy_change(const ShellMaterialChangeBatch& in) const {
@@ -374,7 +378,7 @@ nb::dict shell_eval(const ShellBatchMaterial& material, nb::object ab, nb::objec
     in.theta =
         Eigen::Map<const Eigen::MatrixXd>(params.data(), static_cast<Eigen::Index>(k), static_cast<Eigen::Index>(n));
     Vec W;
-    Eigen::Matrix<double, 6, Eigen::Dynamic> P;
+    Eigen::Matrix<double, 6, Eigen::Dynamic> P, P_bar;
     Eigen::Matrix<double, 36, Eigen::Dynamic> A, natural;
     Eigen::MatrixXd mixed;
     ShellMaterialBatchOutputs out;
@@ -383,6 +387,8 @@ nb::dict shell_eval(const ShellBatchMaterial& material, nb::object ab, nb::objec
             out.W = &W;
         else if (name == "dW_dab")
             out.dW_dab = &P;
+        else if (name == "dW_dabarbbar")
+            out.dW_dabarbbar = &P_bar;
         else if (name == "d2W_dab2")
             out.d2W_dab2 = &A;
         else if (name == "d2W_dab_dtheta")
@@ -402,6 +408,8 @@ nb::dict shell_eval(const ShellBatchMaterial& material, nb::object ab, nb::objec
         result["W"] = vector(W);
     if (out.dW_dab)
         result["dW_dab"] = rows(P);
+    if (out.dW_dabarbbar)
+        result["dW_dabarbbar"] = rows(P_bar);
     if (out.d2W_dab2)
         result["d2W_dab2"] = write_matrices(A, {n, 6, 6}, 6, 6);
     if (out.d2W_dab_dtheta)

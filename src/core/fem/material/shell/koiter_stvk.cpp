@@ -105,6 +105,29 @@ Eigen::Matrix<double, 6, 1> KoiterStVK::eval_dW_dab(const ShellMaterialInputs& i
     return gradient;
 }
 
+Eigen::Matrix<double, 6, 1> KoiterStVK::eval_dW_dabarbbar(const ShellMaterialInputs& inputs) {
+    const Eigen::Matrix2d G = validated_inverse_metric(inputs);
+    eval_delta_ab(inputs);
+    const Eigen::Matrix2d S = 0.5 * (inputs.a - inputs.a_bar);
+    const Eigen::Matrix2d H = inputs.b - inputs.b_bar;
+    const double lambda = inputs.theta[0], mu = inputs.theta[1];
+    const auto stress = [&](const Eigen::Matrix2d& V) -> Eigen::Matrix2d {
+        return lambda * (G * V).trace() * G + 2.0 * mu * (G * V * G);
+    };
+    const Eigen::Matrix2d sigS = stress(S);
+    const Eigen::Matrix2d sigH = stress(H);
+    const double t = inputs.thickness;
+    const double bending = (t / 12.0) * t * t;
+    const Eigen::Matrix2d dW_da_bar = -0.5 * t * sigS - t * (sigS * S * G) - bending * (sigH * H * G);
+    const Eigen::Matrix2d dW_db_bar = -bending * sigH;
+    Eigen::Matrix<double, 6, 1> result;
+    result << dW_da_bar(0, 0), 2.0 * dW_da_bar(0, 1), dW_da_bar(1, 1),
+              dW_db_bar(0, 0), 2.0 * dW_db_bar(0, 1), dW_db_bar(1, 1);
+    if (!result.allFinite())
+        throw std::domain_error("KoiterStVK: non-finite natural-form gradient");
+    return result;
+}
+
 Eigen::Matrix<double, 6, 6> KoiterStVK::eval_d2W_dab2(const ShellMaterialInputs& inputs) {
     const auto H = eval_stiffness(inputs);
     eval_delta_ab(inputs);

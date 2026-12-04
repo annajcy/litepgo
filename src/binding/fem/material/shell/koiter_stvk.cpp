@@ -20,6 +20,7 @@ template <class M> void bind_koiter_stvk(nb::module_& m, const char* name) {
         "a"_a, "b"_a, "a_bar"_a, "b_bar"_a, "thickness"_a, "theta"_a)
     LITEPGO_SHELL(eval_W);
     LITEPGO_SHELL(eval_dW_dab);
+    LITEPGO_SHELL(eval_dW_dabarbbar);
     LITEPGO_SHELL(eval_d2W_dab2);
     LITEPGO_SHELL(eval_d2W_dab_dtheta);
     LITEPGO_SHELL(eval_d2W_dab_dabarbbar);

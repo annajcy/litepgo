@@ -27,6 +27,7 @@ struct ShellMaterialBatchOutputs {
     Eigen::Matrix<double, 36, Eigen::Dynamic>* d2W_dab2 = nullptr;
     Eigen::MatrixXd* d2W_dab_dtheta = nullptr;
     Eigen::Matrix<double, 36, Eigen::Dynamic>* d2W_dab_dabarbbar = nullptr;
+    Eigen::Matrix<double, 6, Eigen::Dynamic>* dW_dabarbbar = nullptr;
 };
 
 // Column n holds endpoint forms and secant increments of one independent face.
@@ -89,6 +90,7 @@ inline void check_shell_batch_outputs(const ShellMaterialBatchOutputs& out, Eige
     if (out.W && !out.W->allFinite())
         throw std::domain_error("Shell batch material: non-finite W");
     check(out.dW_dab, 6, "dW_dab");
+    check(out.dW_dabarbbar, 6, "dW_dabarbbar");
     check(out.d2W_dab2, 36, "d2W_dab2");
     check(out.d2W_dab_dtheta, 6 * k, "d2W_dab_dtheta");
     check(out.d2W_dab_dabarbbar, 36, "d2W_dab_dabarbbar");

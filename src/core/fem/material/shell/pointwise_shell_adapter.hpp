@@ -23,6 +23,13 @@ template <class Material> class PointwiseShellAdapter final : public ShellBatchM
             out.d2W_dab_dtheta->resize(6 * num_parameters(), n);
         if (out.d2W_dab_dabarbbar)
             out.d2W_dab_dabarbbar->resize(36, n);
+        if (out.dW_dabarbbar) {
+            if constexpr (requires(const ShellMaterialInputs& pt) { Material::eval_dW_dabarbbar(pt); }) {
+                out.dW_dabarbbar->resize(6, n);
+            } else {
+                throw std::logic_error("PointwiseShellAdapter: material does not implement eval_dW_dabarbbar");
+            }
+        }
         ShellMaterialInputs input;
         input.theta.resize(num_parameters());
         for (Eigen::Index p = 0; p < n; ++p) {
@@ -42,6 +49,11 @@ template <class Material> class PointwiseShellAdapter final : public ShellBatchM
                 out.d2W_dab_dtheta->col(p) = Material::eval_d2W_dab_dtheta(input).reshaped();
             if (out.d2W_dab_dabarbbar)
                 out.d2W_dab_dabarbbar->col(p) = Material::eval_d2W_dab_dabarbbar(input).reshaped();
+            if (out.dW_dabarbbar) {
+                if constexpr (requires(const ShellMaterialInputs& pt) { Material::eval_dW_dabarbbar(pt); }) {
+                    out.dW_dabarbbar->col(p) = Material::eval_dW_dabarbbar(input);
+                }
+            }
         }
     }
     bool supports_energy_change() const override {

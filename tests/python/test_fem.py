@@ -614,6 +614,44 @@ def test_assemble_shell_rest_force_jacobian_and_batch_linalg():
     fd = (force_at_rest(x_rest + eps * direction) - force_at_rest(x_rest - eps * direction)) / (2.0 * eps)
     np.testing.assert_allclose(C @ direction, fd, rtol=1e-6, atol=1e-8)
 
+    # Also verify KoiterStVK.eval_dW_dabarbbar and assemble_shell_rest_energy_gradient against FD.
+    g_rest = fem.assemble_shell_rest_energy_gradient(
+        mat, mapping, x_rest, x_curr, stencils.opposite, t, theta, batch_size=2
+    )
+    assert g_rest.shape == (X.size,)
+
+    def energy_at_rest(xr):
+        e = fem.ShellFemEnergy(mat, mapping, xr, stencils.opposite, t, theta, fp)
+        return float(e.evaluate(x_curr - xr).value)
+
+    fd_e = (energy_at_rest(x_rest + eps * direction) - energy_at_rest(x_rest - eps * direction)) / (2.0 * eps)
+    assert float(g_rest @ direction) == pytest.approx(fd_e, rel=1e-6, abs=1e-8)
+
+    # Pointwise KoiterStVK.eval_dW_dabarbbar FD check on general non-diagonal metrics.
+    a = np.array([[1.3, 0.2], [0.2, 0.9]])
+    b = np.array([[0.4, -0.15], [-0.15, 0.25]])
+    a_bar = np.array([[1.1, 0.1], [0.1, 1.05]])
+    b_bar = np.array([[0.1, 0.05], [0.05, -0.2]])
+    th = np.array([2.5, 1.8])
+    dW_bar = fem.KoiterStVK.eval_dW_dabarbbar(a, b, a_bar, b_bar, 0.08, th)
+    h_fd = 1e-6
+    basis = [
+        (np.array([[1.0, 0.0], [0.0, 0.0]]), np.zeros((2, 2))),
+        (np.array([[0.0, 1.0], [1.0, 0.0]]), np.zeros((2, 2))),
+        (np.array([[0.0, 0.0], [0.0, 1.0]]), np.zeros((2, 2))),
+        (np.zeros((2, 2)), np.array([[1.0, 0.0], [0.0, 0.0]])),
+        (np.zeros((2, 2)), np.array([[0.0, 1.0], [1.0, 0.0]])),
+        (np.zeros((2, 2)), np.array([[0.0, 0.0], [0.0, 1.0]])),
+    ]
+    fd_bar = np.array([
+        (
+            fem.KoiterStVK.eval_W(a, b, a_bar + h_fd * dA, b_bar + h_fd * dB, 0.08, th)
+            - fem.KoiterStVK.eval_W(a, b, a_bar - h_fd * dA, b_bar - h_fd * dB, 0.08, th)
+        ) / (2.0 * h_fd)
+        for dA, dB in basis
+    ])
+    np.testing.assert_allclose(dW_bar, fd_bar, rtol=1e-6, atol=1e-8)
+
     # Test parallel spmm and SparseSolver.solve_batch on C- and F-order matrices.
     B_c = rng.standard_normal((X.size, 5))
     B_f = np.asfortranarray(B_c)

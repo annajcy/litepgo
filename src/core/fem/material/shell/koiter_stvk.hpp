@@ -17,6 +17,7 @@ class KoiterStVK final {
     static double eval_W(const ShellMaterialInputs& inputs);
     static double eval_W_change(const ShellMaterialChangeInputs& inputs);
     static Eigen::Matrix<double, 6, 1> eval_dW_dab(const ShellMaterialInputs& inputs);
+    static Eigen::Matrix<double, 6, 1> eval_dW_dabarbbar(const ShellMaterialInputs& inputs);
     static Eigen::Matrix<double, 6, 6> eval_d2W_dab2(const ShellMaterialInputs& inputs);
     // Rows: current (a11,a12,a22,b11,b12,b22); columns: natural forms in the same order.
     static Eigen::Matrix<double, 6, 6> eval_d2W_dab_dabarbbar(const ShellMaterialInputs& inputs);
