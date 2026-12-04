@@ -139,6 +139,7 @@ Subclass `fem.PyShellMaterial` and define
 | --- | --- | --- |
 | `W` | $(N,)$ | density per original reference area |
 | `dW_dab` | $(N,6)$ | $\partial W/\partial ab_r$ |
+| `dW_dabarbbar` | $(N,6)$ | $\partial W/\partial \bar{ab}_s$ (optional; required by `assemble_shell_rest_energy_gradient`) |
 | `d2W_dab2` | $(N,6,6)$ | $\partial^2 W/\partial ab_r\partial ab_s$ |
 | `d2W_dab_dtheta` | $(N,6,k)$ | $\partial^2 W/\partial ab_r\partial\theta_a$ |
 | `d2W_dab_dabarbbar` | $(N,6,6)$ | $\partial^2 W/\partial ab_r\partial \bar{ab}_s$ |

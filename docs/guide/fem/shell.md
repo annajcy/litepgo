@@ -179,9 +179,15 @@ $$
 The material mixed derivative differentiates the natural metric inverse as well
 as strain/curvature differences:
 $d\bar a^{-1}=-\bar a^{-1}(d\bar a)\bar a^{-1}$.
-It is therefore not generally the negative current-form Hessian. The API
-`KoiterStVK.eval_d2W_dab_dabarbbar` uses the same six-entry order for both form
-blocks. Each plastic parameter block applies uniformly to a face's full stencil.
+It is therefore not generally the negative current-form Hessian. The APIs
+`KoiterStVK.eval_dW_dabarbbar` and `KoiterStVK.eval_d2W_dab_dabarbbar` use the
+same six-entry order for natural forms. For stress-free shells whose reference
+geometry $x_{\text{rest}}$ varies directly at fixed current pose $x_{\text{current}}$,
+`assemble_shell_rest_energy_gradient` and `assemble_shell_rest_force_jacobian`
+assemble $\partial E_{\text{shell}}/\partial x_{\text{rest}}$ and
+$\partial (\nabla_u E_{\text{shell}})/\partial x_{\text{rest}}$ in parallel,
+including the reference-area derivative $\partial A/\partial \bar a$.
+Each plastic parameter block applies uniformly to a face's full stencil.
 `ConstantDofMap` shares it across faces; `ElementDofMap` supplies one block per face.
 These matrices do not define a globally compatible natural-geometry interpolation.
 
